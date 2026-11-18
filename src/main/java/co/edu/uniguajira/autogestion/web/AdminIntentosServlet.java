@@ -16,13 +16,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.StringJoiner;
 
-/**
- * GET /api/admin/intentos
- * Devuelve los últimos 50 intentos de login al panel (punto 9 de las
- * mejoras) — el frontend los pinta para que el administrador note un
- * patrón de intentos fallidos consecutivos. Protegido por
- * FiltroSesionAdmin igual que el resto de /api/admin/*.
- */
 @WebServlet("/api/admin/intentos")
 public class AdminIntentosServlet extends HttpServlet {
 

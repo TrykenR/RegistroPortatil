@@ -15,27 +15,6 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-/**
- * POST /api/admin/login   (usuario, clave)
- *
- * Único punto de entrada al panel de consulta. Si la clave coincide con
- * el hash guardado, se crea una HttpSession — el resto de los endpoints
- * de /api/admin/* la exigen (ver FiltroSesionAdmin). Esta es la única
- * parte de todo el sistema que usa autenticación real con contraseña;
- * el resto de la app (el flujo del estudiante) es deliberadamente
- * autogestión sin clave, como pide el proyecto.
- *
- * La clave nunca se compara como texto: BCrypt.checkpw hace la
- * comparación contra el hash sin que la clave en texto plano quede
- * expuesta en ningún log ni en la base de datos.
- *
- * TODO intento se registra en Intentos_Login_Admin (punto 9 de las
- * mejoras) — exitoso o no, para que el panel pueda mostrar un patrón
- * de intentos fallidos si alguien está probando adivinar la clave.
- * FiltroLimiteIntentos, aparte, corta en seco tras 5 intentos en 15
- * minutos desde la misma IP — esta bitácora es evidencia, no la
- * defensa en sí misma.
- */
 @WebServlet("/api/admin/login")
 public class AdminLoginServlet extends HttpServlet {
 
@@ -63,14 +42,8 @@ public class AdminLoginServlet extends HttpServlet {
             String hashGuardado = administradorDAO.buscarHashPorUsuario(usuario);
             boolean exitoso = hashGuardado != null && BCrypt.checkpw(clave, hashGuardado);
 
-            // Se registra ANTES de responder: si algo falla más abajo, el
-            // intento ya quedó en la bitácora — más vale un registro de
-            // más que perder evidencia de un ataque en curso.
             intentoLoginDAO.registrar(usuario, ip, exitoso);
 
-            // Mismo mensaje de error sin importar si falló el usuario o la
-            // clave: decir "usuario no existe" le regala información gratis
-            // a quien esté probando usuarios al azar.
             if (!exitoso) {
                 respuesta.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 salida.print(JsonUtil.error("Usuario o clave incorrectos."));
@@ -78,11 +51,13 @@ public class AdminLoginServlet extends HttpServlet {
             }
 
             HttpSession sesion = peticion.getSession(true);
+            peticion.changeSessionId();
             sesion.setAttribute("administradorAutenticado", usuario);
-            // 30 minutos de inactividad y la sesión expira sola.
+            SesionAdmin.iniciar(sesion,System.currentTimeMillis());
+
             sesion.setMaxInactiveInterval(30 * 60);
 
-            salida.print("{" + JsonUtil.campo("ok", true) + "}");
+            salida.print("{" + JsonUtil.campo("ok", true) + "," + JsonUtil.campo("venceEn",SesionAdmin.vence(sesion)) + "," + JsonUtil.campo("servidorAhora",System.currentTimeMillis()) + "}");
 
         } catch (Exception e) {
             getServletContext().log("Error en login de administrador", e);

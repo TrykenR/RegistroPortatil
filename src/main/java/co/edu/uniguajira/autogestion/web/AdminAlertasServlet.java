@@ -16,11 +16,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.StringJoiner;
 
-/**
- * GET /api/admin/alertas
- * Devuelve las últimas 100 alertas e incidentes de seguridad (hurto, intentos de salida sin entrada).
- * Protegido por FiltroSesionAdmin.
- */
 @WebServlet("/api/admin/alertas")
 public class AdminAlertasServlet extends HttpServlet {
 
@@ -67,71 +62,10 @@ public class AdminAlertasServlet extends HttpServlet {
         }
     }
 
-    /**
-     * POST /api/admin/alertas
-     * Parámetros: accion ("reportar_hurto" | "desactivar_equipo"), idDispositivo, motivo
-     */
     @Override
     protected void doPost(HttpServletRequest peticion, HttpServletResponse respuesta)
             throws IOException {
-        respuesta.setContentType("application/json;charset=UTF-8");
-        PrintWriter salida = respuesta.getWriter();
-
-        String accion = peticion.getParameter("accion");
-        String idDispStr = peticion.getParameter("idDispositivo");
-        String motivo = peticion.getParameter("motivo");
-
-        if (idDispStr == null || !idDispStr.matches("\\d+")) {
-            respuesta.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            salida.print(JsonUtil.error("idDispositivo inválido"));
-            return;
-        }
-
-        int idDispositivo = Integer.parseInt(idDispStr);
-        co.edu.uniguajira.autogestion.dao.DispositivoDAO dao = new co.edu.uniguajira.autogestion.dao.DispositivoDAO();
-
-        try {
-            if ("reportar_hurto".equalsIgnoreCase(accion)) {
-                boolean exito = dao.registrarAlertaSeguridad(idDispositivo, "HURTO",
-                        motivo != null && !motivo.isBlank() ? motivo.trim() : "Reporte de hurto generado por administración / portería");
-                if (exito) {
-                    salida.print("{\"ok\":true,\"mensaje\":\"Equipo reportado como hurtado exitosamente.\"}");
-                } else {
-                    respuesta.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    salida.print(JsonUtil.error("No se pudo registrar el reporte de hurto."));
-                }
-                return;
-            }
-
-            if ("desactivar_equipo".equalsIgnoreCase(accion)) {
-                boolean exito = dao.desactivar(idDispositivo);
-                if (exito) {
-                    salida.print("{\"ok\":true,\"mensaje\":\"Equipo desactivado del sistema.\"}");
-                } else {
-                    respuesta.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    salida.print(JsonUtil.error("No se pudo desactivar el equipo (puede que ya esté inactivo)."));
-                }
-                return;
-            }
-
-            if ("levantar_hurto".equalsIgnoreCase(accion) || "cancelar_hurto".equalsIgnoreCase(accion)) {
-                boolean exito = dao.levantarReporteHurto(idDispositivo);
-                if (exito) {
-                    salida.print("{\"ok\":true,\"mensaje\":\"Reporte de hurto cancelado. El equipo vuelve a estar habilitado.\"}");
-                } else {
-                    respuesta.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    salida.print(JsonUtil.error("No se pudo levantar el reporte de hurto."));
-                }
-                return;
-            }
-
-            respuesta.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            salida.print(JsonUtil.error("Acción inválida."));
-
-        } catch (SQLException e) {
-            getServletContext().log("Error en acción de alerta/seguridad", e);
-            respuesta.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            salida.print(JsonUtil.error("Error SQL al procesar: " + e.getMessage()));
-        }
+        try { peticion.getRequestDispatcher("/api/admin/gestion").forward(peticion,respuesta); }
+        catch(jakarta.servlet.ServletException e){throw new IOException(e);}
     }
 }

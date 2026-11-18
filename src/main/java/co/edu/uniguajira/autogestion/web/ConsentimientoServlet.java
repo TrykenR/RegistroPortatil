@@ -11,18 +11,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-/**
- * POST /api/estudiante/consentimiento   (idEstudiante)
- *
- * Para un estudiante que YA existía en el sistema antes de que este
- * consentimiento se agregara (ver migración 04_migracion_seguridad_privacidad.sql):
- * ControladorAutogestionServlet le habrá dicho al frontend
- * "consentimiento": false, y app.js muestra una pantalla pidiéndoselo
- * antes de dejarlo seguir. Este endpoint es el que registra que ya lo dio.
- *
- * No exige nada más que el idEstudiante — no vuelve a pedir documento
- * ni nombre, porque esa persona ya está identificada en este mismo flujo.
- */
 @WebServlet("/api/estudiante/consentimiento")
 public class ConsentimientoServlet extends HttpServlet {
 

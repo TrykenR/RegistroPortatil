@@ -15,11 +15,6 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.StringJoiner;
 
-/**
- * GET /api/catalogos
- * Entrega Marcas y Colores para llenar los selectores del formulario de
- * equipo nuevo. app.js cachea la respuesta en localStorage.
- */
 @WebServlet("/api/catalogos")
 public class CatalogosServlet extends HttpServlet {
 

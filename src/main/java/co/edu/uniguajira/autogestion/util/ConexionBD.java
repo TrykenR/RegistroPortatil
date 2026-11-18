@@ -1,69 +1,53 @@
 package co.edu.uniguajira.autogestion.util;
 
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Map;
 
-public class ConexionBD {
-
+public final class ConexionBD {
     static {
-        try {
-            // Cargar driver de MySQL
-            Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (ClassNotFoundException e) {
-            System.err.println("Error al cargar el driver de MySQL: " + e.getMessage());
-        }
+        try { Class.forName("com.mysql.cj.jdbc.Driver"); }
+        catch (ClassNotFoundException e) { throw new ExceptionInInitializerError(e); }
     }
 
     public static Connection obtenerConexion() throws SQLException {
-        // 1. Prioridad: URI completa de Railway (MYSQL_URL, MYSQL_PRIVATE_URL o DATABASE_URL)
-        String mysqlUrl = System.getenv("MYSQL_URL");
-        if (mysqlUrl == null || mysqlUrl.isBlank()) {
-            mysqlUrl = System.getenv("MYSQL_PRIVATE_URL");
-        }
-        if (mysqlUrl == null || mysqlUrl.isBlank()) {
-            mysqlUrl = System.getenv("DATABASE_URL");
-        }
+        Config config = configurar(System.getenv());
+        return DriverManager.getConnection(config.url(), config.usuario(), config.clave());
+    }
 
-        if (mysqlUrl != null && !mysqlUrl.isBlank()) {
+    record Config(String url, String usuario, String clave) {}
+
+    static Config configurar(Map<String,String> env) throws SQLException {
+        String full = valor(env,"MYSQL_URL",valor(env,"MYSQL_PRIVATE_URL",valor(env,"DATABASE_URL","")));
+        String host, port, database, user, password;
+        if (!full.isBlank()) {
             try {
-                // Soporta formatos mysql://user:pass@host:port/dbname
-                URI uri = new URI(mysqlUrl.replace("mysql://", "http://"));
-                String host = uri.getHost();
-                int puerto = uri.getPort() != -1 ? uri.getPort() : 3306;
-                String path = uri.getPath();
-                String bd = (path != null && path.length() > 1) ? path.substring(1) : "railway";
-                
-                String usuario = "";
-                String clave = "";
-                if (uri.getUserInfo() != null) {
-                    String[] partes = uri.getUserInfo().split(":", 2);
-                    usuario = partes[0];
-                    clave = partes.length > 1 ? partes[1] : "";
-                }
-
-                String urlJdbc = String.format(
-                    "jdbc:mysql://%s:%d/%s?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&sessionVariables=time_zone='-05:00'",
-                    host, puerto, bd
-                );
-                return DriverManager.getConnection(urlJdbc, usuario, clave);
-            } catch (Exception e) {
-                System.err.println("Aviso: No se pudo parsear URI de BD (" + e.getMessage() + "), probando variables individuales...");
-            }
+                URI uri = URI.create(full);
+                if (!"mysql".equalsIgnoreCase(uri.getScheme()) || uri.getHost()==null || uri.getRawUserInfo()==null) throw new IllegalArgumentException();
+                host=uri.getHost(); port=String.valueOf(uri.getPort()==-1?3306:uri.getPort());
+                database=uri.getPath()==null || uri.getPath().length()<2?"railway":uri.getPath().substring(1);
+                String[] credentials=uri.getRawUserInfo().split(":",2);
+                user=decode(credentials[0]); password=credentials.length>1?decode(credentials[1]):"";
+            } catch (IllegalArgumentException e) { throw new SQLException("La URL configurada de MySQL no es válida."); }
+        } else {
+            host=valor(env,"MYSQLHOST","localhost");port=valor(env,"MYSQLPORT","3306");
+            database=valor(env,"MYSQLDATABASE","autogestion_portatiles");
+            user=valor(env,"MYSQLUSER","root");password=env.getOrDefault("MYSQLPASSWORD","");
         }
+        if(!port.matches("[0-9]{1,5}") || Integer.parseInt(port)<1 || Integer.parseInt(port)>65535 || !database.matches("[A-Za-z0-9_-]+")) throw new SQLException("Configuración de MySQL inválida.");
+        if(host.contains(":" ) && !host.startsWith("["))host="["+host+"]";
+        String url="jdbc:mysql://"+host+":"+port+"/"+database+"?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&sessionVariables=time_zone='-05:00'&connectTimeout=10000&socketTimeout=15000";
+        return new Config(url,user,password);
+    }
 
-        // 2. Respaldo: Variables de entorno individuales de Railway o localhost por defecto
-        String host = System.getenv("MYSQLHOST") != null ? System.getenv("MYSQLHOST") : "localhost";
-        String puerto = System.getenv("MYSQLPORT") != null ? System.getenv("MYSQLPORT") : "3306";
-        String bd = System.getenv("MYSQLDATABASE") != null ? System.getenv("MYSQLDATABASE") : "autogestion_portatiles";
-        String usuario = System.getenv("MYSQLUSER") != null ? System.getenv("MYSQLUSER") : "root";
-        String clave = System.getenv("MYSQLPASSWORD") != null ? System.getenv("MYSQLPASSWORD") : "";
-
-        String url = String.format(
-            "jdbc:mysql://%s:%s/%s?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Bogota&sessionVariables=time_zone='-05:00'",
-            host, puerto, bd
-        );
-        return DriverManager.getConnection(url, usuario, clave);
+    private static String valor(Map<String,String> env,String name,String fallback) {
+        String value=env.get(name);return value==null || value.isBlank()?fallback:value;
+    }
+    private static String decode(String value) {
+        return URLDecoder.decode(value.replace("+","%2B"),StandardCharsets.UTF_8);
     }
 }

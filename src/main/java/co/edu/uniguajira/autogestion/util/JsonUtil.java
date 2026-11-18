@@ -1,9 +1,5 @@
 package co.edu.uniguajira.autogestion.util;
 
-/**
- * Serializador JSON mínimo, sin librerías externas, para mantener el
- * MVP sin dependencias que instalar en NetBeans/IntelliJ.
- */
 public final class JsonUtil {
 
     private JsonUtil() { }

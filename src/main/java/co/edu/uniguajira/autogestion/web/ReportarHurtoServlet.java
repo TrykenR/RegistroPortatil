@@ -17,13 +17,13 @@ public class ReportarHurtoServlet extends HttpServlet {
     private final DispositivoDAO dispositivoDAO = new DispositivoDAO();
 
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) 
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        
+
         response.setContentType("application/json;charset=UTF-8");
         PrintWriter out = response.getWriter();
 
-        String idDispositivoParam = request.getParameter("idDispositivo") != null ? 
+        String idDispositivoParam = request.getParameter("idDispositivo") != null ?
                 request.getParameter("idDispositivo") : request.getParameter("id_dispositivo");
         String accion = request.getParameter("accion");
         String motivo = request.getParameter("motivo");
@@ -36,9 +36,11 @@ public class ReportarHurtoServlet extends HttpServlet {
 
         try {
             int idDispositivo = Integer.parseInt(idDispositivoParam.trim());
+            String responsable="Estudiante:"+request.getSession(false).getAttribute("estudianteAutenticado");
+            if(motivo!=null && motivo.length()>500){response.setStatus(400);out.print(co.edu.uniguajira.autogestion.util.JsonUtil.error("El motivo no puede superar 500 caracteres."));return;}
 
             if ("cancelar".equalsIgnoreCase(accion) || "levantar".equalsIgnoreCase(accion)) {
-                boolean cancelado = dispositivoDAO.levantarReporteHurto(idDispositivo);
+                boolean cancelado = dispositivoDAO.levantarReporteHurto(idDispositivo, motivo!=null && !motivo.isBlank()?motivo.trim():"Reporte cancelado por el estudiante",responsable);
                 if (cancelado) {
                     response.setStatus(HttpServletResponse.SC_OK);
                     out.print("{\"exito\":true,\"mensaje\":\"Reporte de hurto cancelado\"}");
@@ -49,8 +51,8 @@ public class ReportarHurtoServlet extends HttpServlet {
                 return;
             }
 
-            boolean registrado = dispositivoDAO.registrarAlertaSeguridad(idDispositivo, "HURTO", 
-                    motivo != null ? motivo.trim() : "Reporte de hurto activado por estudiante");
+            boolean registrado = dispositivoDAO.reportarHurto(idDispositivo,
+                    motivo != null && !motivo.isBlank() ? motivo.trim() : "Reporte de hurto activado por estudiante",responsable);
 
             if (registrado) {
                 response.setStatus(HttpServletResponse.SC_OK);
@@ -63,9 +65,9 @@ public class ReportarHurtoServlet extends HttpServlet {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             out.print("{\"exito\":false,\"error\":\"idDispositivo debe ser numérico\"}");
         } catch (SQLException e) {
-            e.printStackTrace();
+            getServletContext().log("No se pudo procesar el reporte de hurto.", e);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.printf("{\"exito\":false,\"error\":\"Error SQL: %s\"}", e.getMessage().replace("\"", "'"));
+            out.print(co.edu.uniguajira.autogestion.util.JsonUtil.error("No se pudo procesar el reporte de hurto."));
         }
     }
 }

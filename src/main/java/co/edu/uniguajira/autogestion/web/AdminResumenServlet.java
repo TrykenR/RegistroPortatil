@@ -18,16 +18,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.StringJoiner;
 
-/**
- * GET /api/admin/resumen?fecha=yyyy-MM-dd (por defecto, hoy)
- *
- * Totales del día para las tarjetas del panel, independientes de los
- * filtros y de la página que se esté viendo en el historial:
- *   entradas, salidas, offline, adentro (equipos cuyo último movimiento
- *   del día es ENTRADA) y porHora: 24 filas { hora, entradas, salidas }.
- *
- * Protegido por FiltroSesionAdmin (/api/admin/*).
- */
 @WebServlet("/api/admin/resumen")
 public class AdminResumenServlet extends HttpServlet {
 

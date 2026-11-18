@@ -1,13 +1,7 @@
-/* =====================================================================
-   app.js · Autogestión de portátiles Uniguajira (PWA Offline-First)
-   Fiel a /design-reference (Tokens, UI, animaciones y contrato de color)
-   ===================================================================== */
-
 'use strict';
 
 const BASE_API = 'api';
 
-/* Brands and colors matching design-reference data.ts */
 const BRANDS = ['Lenovo', 'HP', 'Dell', 'Asus', 'Acer', 'Apple', 'Samsung', 'Huawei', 'Otra'];
 const COLORS = [
   { name: 'Negro', hex: '#1F1D1B' },
@@ -37,13 +31,6 @@ const EXTRA_COLORS = {
   grafito: '#3A3A3C'
 };
 
-/* ---------------------------------------------------------------
-   Equivalencias con el catálogo del servidor
-   La base de datos guarda los nombres en mayúsculas y con otros
-   términos ("LENOVO", "MAC", "PLATEADO"). Estas funciones traducen en
-   ambos sentidos para que la app muestre "Apple · Plata" y el servidor
-   reciba el id correcto, en lugar del primer valor del catálogo.
-   --------------------------------------------------------------- */
 const ALIAS_CATALOGO = { apple: 'mac', plata: 'plateado' };
 
 function claveCatalogo(nombre) {
@@ -57,14 +44,12 @@ function buscarEnCatalogo(lista, nombre) {
   return (lista || []).find((item) => claveCatalogo(item.nombre) === equivalente) || null;
 }
 
-/** Nombre de marca como lo muestra la app ("LENOVO" -> "Lenovo", "MAC" -> "Apple"). */
 function nombreMarcaUI(nombre) {
   const clave = claveCatalogo(nombre);
   if (clave === 'mac') return 'Apple';
   return BRANDS.find((b) => claveCatalogo(b) === clave) || (nombre || '').trim();
 }
 
-/** Nombre de color como lo muestra la app ("PLATEADO" -> "Plata", "NEGRO" -> "Negro"). */
 function nombreColorUI(nombre) {
   const clave = claveCatalogo(nombre);
   if (clave === 'plateado') return 'Plata';
@@ -102,7 +87,6 @@ function shadeColor(hex, amt) {
   return '#' + (0x1000000 + (r << 16) + (g << 8) + b).toString(16).slice(1);
 }
 
-/* SVG Laptop Glyph Generator (Ported from LaptopGlyph.tsx) */
 let glyphUid = 0;
 function renderLaptopGlyph(brand, colorName, size = 80) {
   const id = 'lg' + (++glyphUid);
@@ -183,7 +167,6 @@ function renderLaptopGlyph(brand, colorName, size = 80) {
   `;
 }
 
-/* App state */
 const estado = {
   idEstudiante: null,
   nombre: '',
@@ -194,13 +177,13 @@ const estado = {
   selectedColor: '',
   historyDepth: 0,
   pinIngresado: '',
-  pinModo: 'verificar', // 'verificar' | 'configurar' | 'confirmar_config' | 'salida_temprana'
+  pinModo: 'verificar',
   pinNuevoTemporal: '',
   datosPendientesPin: null,
   equipoPendientePin: null,
-  perfil: null,            // respuesta completa de /estudiante, para la copia offline
+  perfil: null,
   tienePin: false,
-  pinSesion: '',           // PIN verificado en esta visita (solo en memoria)
+  pinSesion: '',
   pinBloqueado: false,
   equipoEditando: null,
   equipoAcciones: null
@@ -208,15 +191,13 @@ const estado = {
 
 const $ = (s) => document.querySelector(s);
 
-function conCabecerasNgrok(init = {}) {
-  const h = new Headers(init.headers || {});
-  h.set('ngrok-skip-browser-warning', 'true');
-  return { ...init, headers: h };
+function opcionesPeticion(opciones = {}) {
+  return { credentials: 'same-origin', ...opciones };
 }
 
 async function pedir(rutaRelativa, init = {}) {
   const url = BASE_API + (rutaRelativa.startsWith('/') ? rutaRelativa : '/' + rutaRelativa);
-  const resp = await fetch(url, conCabecerasNgrok(init));
+  const resp = await fetch(url, opcionesPeticion(init));
   const contentType = resp.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new Error('El sistema está fuera de servicio por ahora. Pasa con el portero e inténtalo de nuevo más tarde.');
@@ -231,13 +212,11 @@ async function pedir(rutaRelativa, init = {}) {
   return datos;
 }
 
-/* Local storage for remembered document */
 const CLAVE_STORAGE = 'autogestion_documento_recordado';
 const documentoRecordado = () => localStorage.getItem(CLAVE_STORAGE) || '';
 const recordarDocumento = (doc) => localStorage.setItem(CLAVE_STORAGE, doc);
 const olvidarDocumento = () => localStorage.removeItem(CLAVE_STORAGE);
 
-/* Greeting based on current time */
 function actualizarSaludo() {
   const h = new Date().getHours();
   const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
@@ -245,7 +224,6 @@ function actualizarSaludo() {
   if (el) el.textContent = saludo;
 }
 
-/* Screen navigation with history pushState */
 function mostrarPantalla(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   const target = $('#' + id);
@@ -266,10 +244,6 @@ function avanzarA(idPantalla) {
   mostrarPantalla(idPantalla);
 }
 
-/* Limpia todo el estado de autenticación de la sesión actual.
-   Se llama cuando el usuario retrocede a la pantalla de identificación
-   o cuando se cierra una sesión, para evitar que un perfil anterior
-   quede en memoria y se pueda saltear el flujo de PIN. */
 function limpiarEstadoSesion() {
   estado.pinSesion = '';
   estado.idEstudiante = null;
@@ -287,7 +261,7 @@ function limpiarEstadoSesion() {
   estado.destinoTrasConsentimiento = null;
   estado.equipoEditando = null;
   estado.equipoAcciones = null;
-  // Limpiar UI de identificación
+
   const campoDoc = $('#campo-documento');
   if (campoDoc) {
     campoDoc.value = '';
@@ -308,26 +282,24 @@ window.addEventListener('popstate', (e) => {
   if (e.state && e.state.pantalla) {
     const s = e.state.pantalla;
     estado.historyDepth = e.state.depth || 0;
-    // Regla que no se negocia: nunca volver a una confirmación ya cerrada
+
     if (s === 'pantalla-confirmacion') {
       limpiarEstadoSesion();
       volverAlInicio();
     } else if (s === 'pantalla-identificacion' || s === 'pantalla-pin') {
-      // Si se retrocede a identificación o pin, limpiar toda la sesión
-      // para evitar que el perfil anterior siga activo en memoria
+
       limpiarEstadoSesion();
       mostrarPantalla('pantalla-identificacion');
     } else {
       mostrarPantalla(s);
     }
   } else {
-    // Sin estado de historial → limpiar y volver al inicio
+
     limpiarEstadoSesion();
     mostrarPantalla('pantalla-identificacion');
   }
 });
 
-/* Errors */
 function mostrarError(idSelector, mensaje) {
   const el = $(idSelector);
   if (!el) return;
@@ -343,7 +315,6 @@ function mostrarError(idSelector, mensaje) {
   `;
 }
 
-/* Status Banner */
 async function actualizarBarraEstado() {
   const wrap = $('#status-banner-wrap');
   const banner = $('#status-banner');
@@ -356,7 +327,7 @@ async function actualizarBarraEstado() {
   let pendientes = 0;
   try {
     pendientes = await self.BDOffline.contarPendientes();
-  } catch (e) { /* ignore */ }
+  } catch (e) {   }
 
   const online = navigator.onLine;
 
@@ -376,19 +347,11 @@ async function actualizarBarraEstado() {
     banner.className = 'status-banner teal';
     icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>`;
     title.textContent = `Sincronizando ${pendientes} registro(s)…`;
-    detail.textContent = 'Volvió la conexión (toca para reintentar o descartar)';
+    detail.textContent = 'Toca para revisar o reintentar; los pendientes se conservan';
   }
 
-  // Permitir al usuario reintentar o forzar limpieza tocando el banner atascado
   banner.style.cursor = online && pendientes > 0 ? 'pointer' : 'default';
-  banner.onclick = (online && pendientes > 0) ? async () => {
-    if (confirm(`Hay ${pendientes} registro(s) pendientes de sincronización.\n\n¿Deseas intentar sincronizarlos ahora?\n(Presiona 'Cancelar' para descartar los registros atascados y limpiar el aviso)`)) {
-      await solicitarSincronizacion();
-    } else {
-      await self.BDOffline.limpiarPendientes();
-      await actualizarBarraEstado();
-    }
-  } : null;
+  banner.onclick = (online && pendientes > 0) ? revisarPendientes : null;
 
   if (pendientes > 0) {
     stitches.style.display = 'flex';
@@ -400,7 +363,6 @@ async function actualizarBarraEstado() {
   }
 }
 
-/* Service Worker & Sync */
 function registrarServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('sw.js').then((reg) => {
@@ -419,22 +381,18 @@ async function solicitarSincronizacion() {
     if ('sync' in reg) {
       await reg.sync.register('sincronizar-accesos');
     }
-    // Notificar al worker para sincronizar de inmediato
+
     reg.active?.postMessage({ tipo: 'SINCRONIZAR' });
     reg.active?.postMessage({ tipo: 'INTENTAR_SINCRONIZACION' });
-  } catch (e) { /* ignore */ }
+  } catch (e) {   }
 }
 
-/* Step 1: Identify */
 async function continuarConDocumento() {
   const boton = $('#boton-continuar');
   const input = $('#campo-documento');
   const docBox = $('#doc-box');
   const valorIngresado = input.value.trim();
 
-  // ── Acceso reservado administrativo por código especial ──
-  // Si se ingresa un código especial de portería (ej: 9999 o 9900),
-  // redirige directamente al panel admin precargando el usuario 'admin'
   const CODIGOS_ESPECIALES_ADMIN = ['9999', '9900', '0000', '1234567890'];
   if (CODIGOS_ESPECIALES_ADMIN.includes(valorIngresado)) {
     sessionStorage.setItem('autogestion_admin_code', valorIngresado);
@@ -461,21 +419,31 @@ async function continuarConDocumento() {
   try {
     const datos = await pedir('/estudiante?identificador=' + encodeURIComponent(doc));
 
-    if (datos.estado === 'FRECUENTE' || datos.idEstudiante) {
-      try { await self.BDOffline.guardarPerfil(doc, datos); } catch (e) { /* ignore */ }
+    if (datos.autorizado) {
+      try { await self.BDOffline.guardarPerfil(doc, datos); } catch (e) {   }
     }
     aplicarEstadoEstudiante(datos);
 
   } catch (error) {
-    // Offline plan B
+
     let rescatado = false;
     try {
       const guardado = await self.BDOffline.leerPerfil(doc);
       if (guardado && guardado.datos) {
-        aplicarEstadoEstudiante(guardado.datos);
+        if (guardado.datos.tokenOffline && !navigator.onLine) {
+          alert('Sin conexión: solo guardarás movimientos pendientes. No se valida el PIN ni se autoriza el paso; solicita revisión en portería.');
+          estado.perfil = guardado.datos;
+          estado.idEstudiante = guardado.datos.idEstudiante;
+          estado.nombre = guardado.datos.nombre || '';
+          estado.tienePin = true;
+          estado.pinSesion = '';
+          continuarSegunEstado(guardado.datos);
+        } else {
+          mostrarError('#error-identificacion', error.message || 'Necesitas conexión para identificarte.');
+        }
         rescatado = true;
       }
-    } catch (e) { /* ignore */ }
+    } catch (e) {   }
 
     if (!rescatado) {
       mostrarError('#error-identificacion', navigator.onLine ? error.message : 'No hay señal aquí y no tenemos tus equipos guardados en este celular. Pasa con el portero.');
@@ -487,7 +455,7 @@ async function continuarConDocumento() {
 }
 
 function aplicarEstadoEstudiante(datos) {
-  estado.pinSesion = '';
+  if (!datos.autorizado) estado.pinSesion = '';
   estado.perfil = datos;
   estado.tienePin = datos.tienePin === true;
 
@@ -504,8 +472,7 @@ function aplicarEstadoEstudiante(datos) {
   estado.idEstudiante = datos.idEstudiante;
   estado.nombre = datos.nombre || '';
 
-  // Habeas Data
-  if (datos.consentimiento === false) {
+  if (datos.autorizado && datos.consentimiento === false) {
     estado.destinoTrasConsentimiento = datos;
     const primerNombre = (estado.nombre.split(' ')[0] || '');
     $('#titulo-consentimiento').textContent = primerNombre ? `${primerNombre}, antes de seguir…` : 'Antes de seguir…';
@@ -513,13 +480,12 @@ function aplicarEstadoEstudiante(datos) {
     return;
   }
 
-  // Verificación o configuración obligatoria de PIN de seguridad al ingresar
+  if (datos.autorizado) { continuarSegunEstado(datos); return; }
   if (datos.tienePin === false) {
-    // Estudiante existente que aún no configuró su PIN
-    abrirPantallaConfigurarPin(datos);
+    mostrarError('#error-identificacion', 'Solicita en portería la activación o recuperación de tu PIN.');
     return;
   } else if (datos.tienePin === true) {
-    // Estudiante con PIN -> validar antes de mostrar sus portátiles
+
     abrirPantallaVerificarPin(datos);
     return;
   }
@@ -540,7 +506,6 @@ function continuarSegunEstado(datos) {
   avanzarA('pantalla-equipos');
 }
 
-/* ============ PIN HANDLING ============ */
 function abrirPantallaVerificarPin(datos) {
   reiniciarAvisosPin();
   estado.datosPendientesPin = datos;
@@ -592,9 +557,6 @@ function actualizarPinDots() {
   });
 }
 
-/* ---------------------------------------------------------------
-   Intentos restantes y bloqueo temporal del PIN
-   --------------------------------------------------------------- */
 let relojBloqueoPin = null;
 
 function reiniciarAvisosPin() {
@@ -652,7 +614,6 @@ function mostrarBloqueoPin(minutos) {
   relojBloqueoPin = setInterval(pintar, 1000);
 }
 
-/** Muestra el error de un PIN rechazado por el servidor (intentos o bloqueo). */
 function manejarErrorPin(datos, mensajePorDefecto) {
   estado.pinIngresado = '';
   actualizarPinDots();
@@ -661,12 +622,11 @@ function manejarErrorPin(datos, mensajePorDefecto) {
     return;
   }
   if (datos && typeof datos.intentosRestantes === 'number') {
-    // Los intentos se muestran aparte, con barras: el error queda corto
+
     mostrarError('#error-pin', 'PIN incorrecto.');
     mostrarIntentosPin(datos.intentosRestantes, datos.intentosMaximos || 4);
   } else {
-    // Si no hay datos detallados (ej: caché vieja o error de red transitorio),
-    // nunca mostrar "Error en el servidor." para un 401 — es PIN incorrecto.
+
     const msg = (datos && (datos.mensaje || datos.error)) || mensajePorDefecto || 'PIN incorrecto.';
     mostrarError('#error-pin', msg);
   }
@@ -710,7 +670,7 @@ async function procesarPinCompleto() {
       retroceder();
       return;
     }
-    // Reintentar registrar acceso enviando el PIN
+
     const eq = estado.equipoPendientePin;
     estado.pinIngresado = '';
     actualizarPinDots();
@@ -723,10 +683,8 @@ async function procesarPinCompleto() {
   }
 
   if (estado.pinModo === 'verificar') {
-    // Si estamos sin conexión y hay perfil guardado localmente, permitir paso o validar
     if (!navigator.onLine) {
-      // Offline: conceder paso con nota
-      continuarSegunEstado(estado.datosPendientesPin);
+      mostrarError('#error-pin', 'El PIN necesita conexión. Los movimientos pendientes se conservan; solicita apoyo en portería.');
       return;
     }
 
@@ -739,15 +697,19 @@ async function procesarPinCompleto() {
       const resp = await pedir('/estudiante/pin', { method: 'POST', body: cuerpo });
       if (resp.valido) {
         estado.pinSesion = pin;
-        continuarSegunEstado(estado.datosPendientesPin);
+        const perfil = await pedir('/estudiante?detalle=true&identificador=' + encodeURIComponent(estado.identificador));
+        perfil.tokenOffline = resp.tokenOffline;
+        estado.perfil = perfil;
+        await self.BDOffline.guardarPerfil(estado.identificador, perfil);
+        aplicarEstadoEstudiante(perfil);
       }
     } catch (e) {
-      // e.status === 401 → PIN incorrecto; e.status === 403 → bloqueado
+
       const fallback = (e.status === 401 || e.status === 403) ? 'PIN incorrecto.' : (e.message || 'PIN incorrecto.');
       manejarErrorPin(e.datos, fallback);
     }
   } else if (estado.pinModo === 'configurar') {
-    // Primer paso de configuración: pedir confirmación
+
     estado.pinNuevoTemporal = pin;
     estado.pinIngresado = '';
     estado.pinModo = 'confirmar_config';
@@ -766,7 +728,6 @@ async function procesarPinCompleto() {
       return;
     }
 
-    // Guardar PIN en el servidor
     try {
       const cuerpo = new URLSearchParams({
         accion: 'configurar',
@@ -784,7 +745,6 @@ async function procesarPinCompleto() {
   }
 }
 
-/* Step 2: New Student (Caso A) */
 async function guardarDatosNuevo() {
   const boton = $('#boton-guardar-datos');
   const nombres = $('#campo-nombres').value.trim();
@@ -796,7 +756,7 @@ async function guardarDatosNuevo() {
     mostrarError('#error-datos-nuevo', 'Escribe tu nombre y tu apellido.');
     return;
   }
-  if (pin && !pin.matches && !/^\d{4}$/.test(pin)) {
+  if (!/^\d{4}$/.test(pin)) {
     mostrarError('#error-datos-nuevo', 'El PIN debe tener exactamente 4 números.');
     return;
   }
@@ -817,7 +777,7 @@ async function guardarDatosNuevo() {
   boton.innerHTML = '<span>Guardando…</span>';
 
   try {
-    // Si empieza por 0 es código estudiantil, de lo contrario es cédula/documento
+
     const esCodigo = estado.identificador.startsWith('0');
     const cuerpo = new URLSearchParams({
       [esCodigo ? 'codigoEstudiantil' : 'numeroDocumento']: estado.identificador,
@@ -827,11 +787,14 @@ async function guardarDatosNuevo() {
       aceptoTratamiento: 'true'
     });
     const datos = await pedir('/estudiante/nuevo', { method: 'POST', body: cuerpo });
+    estado.perfil = estado.perfil || {};
+    estado.perfil.tokenOffline = datos.tokenOffline;
     estado.idEstudiante = datos.idEstudiante;
     estado.nombre = nombres + ' ' + apellidos;
     estado.tienePin = /^\d{4}$/.test(pin);
     estado.pinSesion = estado.tienePin ? pin : '';
     estado.perfil = {
+      tokenOffline: datos.tokenOffline, autorizado: true,
       estado: 'SIN_EQUIPOS',
       idEstudiante: datos.idEstudiante,
       nombre: estado.nombre,
@@ -850,7 +813,6 @@ async function guardarDatosNuevo() {
   }
 }
 
-/* Habeas Data consent */
 async function confirmarConsentimientoExistente() {
   const boton = $('#boton-aceptar-consentimiento');
   const acepto = $('#campo-acepto-datos-existente').checked;
@@ -873,9 +835,9 @@ async function confirmarConsentimientoExistente() {
     const destino = estado.destinoTrasConsentimiento;
     destino.consentimiento = true;
     if (destino.estado === 'FRECUENTE') {
-      try { await self.BDOffline.guardarPerfil(estado.identificador, destino); } catch (e) { /* ignore */ }
+      try { await self.BDOffline.guardarPerfil(estado.identificador, destino); } catch (e) {   }
     }
-    continuarSegunEstado(destino);
+    aplicarEstadoEstudiante(destino);
   } catch (error) {
     mostrarError('#error-consentimiento', error.message);
   } finally {
@@ -884,7 +846,6 @@ async function confirmarConsentimientoExistente() {
   }
 }
 
-/* Step 3: New Laptop */
 function abrirPantallaEquipoNuevo(pantallaAnterior, esPrimeraVez = false, equipoEditar = null) {
   estado.equipoEditando = equipoEditar;
   $('#boton-atras-equipo').dataset.volver = pantallaAnterior;
@@ -896,8 +857,6 @@ function abrirPantallaEquipoNuevo(pantallaAnterior, esPrimeraVez = false, equipo
 
   $('#campo-otra-marca').value = '';
   $('#campo-otra-marca').style.display = 'none';
-  $('#campo-otro-color').value = '';
-  $('#campo-otro-color').style.display = 'none';
   mostrarError('#error-equipo-nuevo', '');
 
   if (equipoEditar) {
@@ -911,11 +870,7 @@ function abrirPantallaEquipoNuevo(pantallaAnterior, esPrimeraVez = false, equipo
       $('#campo-otra-marca').value = marca;
       $('#campo-otra-marca').style.display = 'block';
     }
-    estado.selectedColor = colorConocido ? color : 'Otra';
-    if (!colorConocido) {
-      $('#campo-otro-color').value = color;
-      $('#campo-otro-color').style.display = 'block';
-    }
+    estado.selectedColor = colorConocido ? color : 'Otro';
     $('#campo-alias').value = equipoEditar.alias || '';
     if ($('#campo-serial')) $('#campo-serial').value = equipoEditar.numeroSerie || '';
     if ($('#campo-descripcion')) $('#campo-descripcion').value = equipoEditar.descripcion || '';
@@ -968,28 +923,28 @@ function construirSelectorColores() {
     btn.className = `btn-color-circle ${estado.selectedColor === c.name ? 'selected' : ''}`;
     btn.style.backgroundColor = c.hex;
     btn.title = c.name;
+    btn.setAttribute('aria-label', c.name);
+    btn.setAttribute('aria-pressed', String(estado.selectedColor === c.name));
     btn.innerHTML = estado.selectedColor === c.name ? `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="${isColorLight(c.hex) ? '#241C16' : '#fff'}" stroke-width="3.5" class="animate-pop"><path d="M20 6 9 17l-5-5"/></svg>` : '';
 
     btn.addEventListener('click', () => {
       estado.selectedColor = c.name;
       construirSelectorColores();
-      $('#campo-otro-color').style.display = 'none';
       actualizarPreviewEquipo();
     });
     grid.appendChild(btn);
   });
 
-  // Plus button for other color
   const btnOther = document.createElement('button');
   btnOther.type = 'button';
-  btnOther.className = `btn-color-circle other-color ${estado.selectedColor === 'Otra' ? 'selected' : ''}`;
+  btnOther.title = 'Otro color';
+  btnOther.setAttribute('aria-label', 'Otro color');
+  btnOther.setAttribute('aria-pressed', String(estado.selectedColor === 'Otro'));
+  btnOther.className = `btn-color-circle other-color ${estado.selectedColor === 'Otro' ? 'selected' : ''}`;
   btnOther.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5v14"/></svg>`;
   btnOther.addEventListener('click', () => {
-    estado.selectedColor = 'Otra';
+    estado.selectedColor = 'Otro';
     construirSelectorColores();
-    const campoOtro = $('#campo-otro-color');
-    campoOtro.style.display = 'block';
-    campoOtro.focus();
     actualizarPreviewEquipo();
   });
   grid.appendChild(btnOther);
@@ -999,7 +954,7 @@ function actualizarPreviewEquipo() {
   let b = estado.selectedBrand;
   if (b === 'Otra') b = $('#campo-otra-marca').value.trim() || 'Otra';
   let c = estado.selectedColor;
-  if (c === 'Otra') c = $('#campo-otro-color').value.trim() || 'Color';
+  $('#aviso-otro-color').hidden = c !== 'Otro';
 
   $('#preview-laptop-glyph').innerHTML = renderLaptopGlyph(b, c, 58);
   $('#preview-laptop-title').textContent = `${(b || 'Marca').toUpperCase()} - ${(c || 'Color').toUpperCase()}`;
@@ -1010,21 +965,19 @@ function actualizarPreviewEquipo() {
 }
 
 $('#campo-otra-marca')?.addEventListener('input', actualizarPreviewEquipo);
-$('#campo-otro-color')?.addEventListener('input', actualizarPreviewEquipo);
 $('#campo-alias')?.addEventListener('input', actualizarPreviewEquipo);
 
-/** Traduce marca y color elegidos a los ids del catálogo del servidor. */
 async function resolverIdsCatalogo(marca, color) {
   const catalogos = await pedir('/catalogos');
   const marcaObj = buscarEnCatalogo(catalogos.marcas, marca) || buscarEnCatalogo(catalogos.marcas, 'Otra');
-  const colorObj = buscarEnCatalogo(catalogos.colores, color) || buscarEnCatalogo(catalogos.colores, 'Otro');
+  const colorObj = buscarEnCatalogo(catalogos.colores, color);
 
   if (!marcaObj || !colorObj) {
-    throw new Error('Esa marca o ese color todavía no están en el catálogo. Pasa con el portero.');
+    throw new Error('No se pudo cargar la marca o el color seleccionado. Inténtalo de nuevo.');
   }
 
   return {
-    // Los ids pueden venir como .id, .id_marca / .id_color o .idMarca / .idColor
+
     idMarca: marcaObj.id || marcaObj.id_marca || marcaObj.idMarca,
     idColor: colorObj.id || colorObj.id_color || colorObj.idColor
   };
@@ -1035,7 +988,6 @@ async function guardarEquipoYRegistrar() {
   let b = estado.selectedBrand;
   if (b === 'Otra') b = $('#campo-otra-marca').value.trim();
   let c = estado.selectedColor;
-  if (c === 'Otra') c = $('#campo-otro-color').value.trim();
   const nick = $('#campo-alias').value.trim();
   let serial = ($('#campo-serial')?.value || '').trim();
   if (!serial) serial = 'Desconocido';
@@ -1053,7 +1005,7 @@ async function guardarEquipoYRegistrar() {
   }
 
   if (estado.equipoEditando) {
-    await guardarCambiosEquipo(b, c, nick);
+    await guardarCambiosEquipo(b, c, nick, serial, descripcion);
     return;
   }
 
@@ -1069,7 +1021,6 @@ async function guardarEquipoYRegistrar() {
   try {
     const { idMarca, idColor } = await resolverIdsCatalogo(b, c);
 
-    // Se envían ambos formatos (snake_case y camelCase) por compatibilidad con el servlet
     const cuerpo = new URLSearchParams({
       idEstudiante: estado.idEstudiante,
       id_estudiante: estado.idEstudiante,
@@ -1109,7 +1060,7 @@ async function guardarEquipoYRegistrar() {
   }
 }
 
-async function guardarCambiosEquipo(marca, color, alias) {
+async function guardarCambiosEquipo(marca, color, alias, numeroSerie, descripcion) {
   const boton = $('#boton-guardar-equipo');
   const equipo = estado.equipoEditando;
 
@@ -1131,12 +1082,12 @@ async function guardarCambiosEquipo(marca, color, alias) {
         idDispositivo: equipo.id,
         idMarca,
         idColor,
-        alias,
+        alias, numeroSerie, descripcion,
         pin: estado.pinSesion
       })
     });
 
-    Object.assign(equipo, { marca, color, alias });
+    Object.assign(equipo, { marca, color, alias, numeroSerie, descripcion });
     estado.equipoEditando = null;
     guardarPerfilLocal();
     pintarEquipos(estado.equipos);
@@ -1150,18 +1101,15 @@ async function guardarCambiosEquipo(marca, color, alias) {
   }
 }
 
-/** Mantiene al día la copia de los equipos que se usa sin conexión. */
 async function guardarPerfilLocal() {
   if (!estado.perfil || !estado.identificador) return;
   estado.perfil.dispositivos = estado.equipos;
   estado.perfil.estado = estado.equipos.length ? 'FRECUENTE' : 'SIN_EQUIPOS';
   try {
     await self.BDOffline.guardarPerfil(estado.identificador, estado.perfil);
-  } catch (e) { /* ignore */ }
+  } catch (e) {   }
 }
 
-/* Step 4: My Laptops list */
-/** Estado del equipo según su último movimiento de hoy (1 = entrada, 2 = salida) o si está reportado por hurto. */
 function describirEstadoEquipo(equipo) {
   if (equipo.reportadoHurto) {
     return { clase: 'hurto', etiqueta: '⚠️ Reportado por hurto', accion: 'Equipo bloqueado por reporte de hurto' };
@@ -1220,6 +1168,11 @@ function pintarEquipos(dispositivos) {
     nombreColor.className = 'laptop-color';
     nombreColor.textContent = color;
     info.append(nombreMarca, nombreColor);
+    if(d.numeroSerie || d.descripcion) {
+      const detail=document.createElement('span');detail.className='laptop-identificacion';
+      detail.textContent=[d.numeroSerie ? 'Serie: '+d.numeroSerie : '', d.descripcion || ''].filter(Boolean).join(' · ');
+      info.append(detail);
+    }
 
     if (d.alias) {
       const apodo = document.createElement('span');
@@ -1236,7 +1189,7 @@ function pintarEquipos(dispositivos) {
 
     btn.append(glyphWrap, info);
     btn.addEventListener('click', () => {
-      // Un toque largo abre las opciones; ese mismo gesto no debe registrar el acceso.
+
       if (btn.dataset.pulsacionLarga === '1') {
         delete btn.dataset.pulsacionLarga;
         return;
@@ -1257,7 +1210,6 @@ function pintarEquipos(dispositivos) {
   });
 }
 
-/** Mantener pulsado (o clic derecho) ejecuta una acción secundaria. */
 function activarPulsacionLarga(boton, alPulsarLargo) {
   const DURACION_MS = 550;
   let reloj = null;
@@ -1293,7 +1245,6 @@ function activarPulsacionLarga(boton, alPulsarLargo) {
   });
 }
 
-/* Register movement (online vs offline) */
 async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
   if (equipo.reportadoHurto) {
     alert('Este equipo tiene un reporte de hurto activo y está bloqueado.\n\nSi recuperaste tu equipo, mantén pulsado sobre él o toca el botón de tres puntos para "Cancelar reporte de hurto".');
@@ -1305,6 +1256,8 @@ async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
     botonTocado.classList.add('busy');
   }
 
+  equipo.eventoPendiente = equipo.eventoPendiente || {eventoId: crypto.randomUUID(), fechaEvento: fechaHoraLocalIso(new Date()), movimiento: equipo.siguienteMovimiento || 'ENTRADA'};
+  const evento = equipo.eventoPendiente;
   const horaActual = new Date();
   const fechaEvento = fechaHoraLocalIso(horaActual);
 
@@ -1312,17 +1265,16 @@ async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
     const params = {
       idEstudiante: estado.idEstudiante,
       idDispositivo: equipo.id,
-      fechaEvento: fechaEvento
+      fechaEvento: fechaEvento, eventoId: evento.eventoId, movimiento: evento.movimiento
     };
     if (pinConfirmado) {
       params.pin = pinConfirmado;
     }
     const cuerpo = new URLSearchParams(params);
 
-    const respuesta = await fetch(BASE_API + '/accesos', conCabecerasNgrok({ method: 'POST', body: cuerpo }));
+    const respuesta = await fetch(BASE_API + '/accesos', opcionesPeticion({ method: 'POST', body: cuerpo }));
     const datos = await respuesta.json();
 
-    // PIN de salida temprana rechazado: se muestra en la misma pantalla del PIN
     if (datos.errorPin) {
       document.querySelectorAll('.laptop-item-btn').forEach((b) => (b.disabled = false));
       if (botonTocado) botonTocado.classList.remove('busy');
@@ -1330,7 +1282,6 @@ async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
       return;
     }
 
-    // Caso: Salida anticipada requiere PIN
     if (datos.requierePin) {
       document.querySelectorAll('.laptop-item-btn').forEach((b) => (b.disabled = false));
       if (botonTocado) botonTocado.classList.remove('busy');
@@ -1338,8 +1289,21 @@ async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
       return;
     }
 
-    if (!datos.ok && !datos.alerta) {
-      throw new Error(datos.mensaje || 'No se pudo registrar.');
+    if (!respuesta.ok || (!datos.ok && !datos.alerta)) {
+      if (respuesta.status === 409) {
+        delete equipo.eventoPendiente;
+        try {
+          const fresh = await pedir('/estudiante?detalle=true&identificador=' + encodeURIComponent(estado.identificador));
+          if (fresh.autorizado) {
+            fresh.tokenOffline = estado.perfil?.tokenOffline;
+            estado.perfil = fresh; estado.equipos = fresh.dispositivos || [];
+            pintarEquipos(estado.equipos); await guardarPerfilLocal();
+          }
+        } catch (ignored) {   }
+      }
+      const error = new Error(datos.mensaje || datos.error || 'No se pudo registrar.');
+      error.rechazoServidor = respuesta.status < 500;
+      throw error;
     }
 
     if (datos.alerta) {
@@ -1354,6 +1318,7 @@ async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
     }
 
     if (pinConfirmado) estado.pinSesion = pinConfirmado;
+    delete equipo.eventoPendiente;
     actualizarMovimientoEquipo(equipo, datos.movimiento);
 
     pintarConfirmacion({
@@ -1364,10 +1329,7 @@ async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
     }, false);
 
   } catch (error) {
-    const esRechazoDelServidor = error instanceof Error
-      && !(error instanceof TypeError)
-      && error.message
-      && !error.message.includes('Failed to fetch');
+    const esRechazoDelServidor = error.rechazoServidor === true;
 
     if (esRechazoDelServidor && navigator.onLine) {
       alert(error.message);
@@ -1376,12 +1338,10 @@ async function registrarAcceso(equipo, botonTocado, pinConfirmado = null) {
       return;
     }
 
-    // Sin red: encolar en IndexedDB
-    await encolarYConfirmar(equipo, fechaEvento);
+    await encolarYConfirmar(equipo, evento.fechaEvento);
   }
 }
 
-/** Actualiza "Adentro / Afuera" del equipo y la copia offline tras un registro. */
 function actualizarMovimientoEquipo(equipo, movimiento) {
   if (movimiento !== 'ENTRADA' && movimiento !== 'SALIDA') return;
   equipo.ultimoMovimiento = movimiento === 'ENTRADA' ? 1 : 2;
@@ -1394,17 +1354,19 @@ async function encolarYConfirmar(equipo, fechaEvento) {
     await self.BDOffline.encolarPendiente({
       idEstudiante: estado.idEstudiante,
       idDispositivo: equipo.id,
+      eventoId: equipo.eventoPendiente?.eventoId || crypto.randomUUID(),
+      movimiento: equipo.eventoPendiente?.movimiento || equipo.siguienteMovimiento || 'ENTRADA',
+      tokenOffline: estado.perfil?.tokenOffline,
       fechaEvento,
       marca: equipo.marca,
       color: equipo.color,
       hex: getColorHex(equipo.color)
     });
 
+    delete equipo.eventoPendiente;
     await solicitarSincronizacion();
     await actualizarBarraEstado();
 
-    // Sin red no se sabe qué decidirá el servidor; se usa el movimiento
-    // esperado según el último estado conocido del equipo.
     const movimientoEsperado = equipo.siguienteMovimiento === 'SALIDA' ? 'SALIDA' : 'ENTRADA';
     actualizarMovimientoEquipo(equipo, movimientoEsperado);
 
@@ -1435,12 +1397,10 @@ function formatHora(d) {
   return d.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit', hour12: true });
 }
 
-/* Step 5: Confirm Screen (Rules that are not negotiated) */
 function pintarConfirmacion(datos, esOffline) {
   const pantalla = $('#pantalla-confirmacion');
   pantalla.style.display = 'flex';
 
-  // Rule 1: Solid teal if online, solid coral if offline
   if (datos.esAlerta) {
     pantalla.className = 'screen-confirm alerta';
   } else if (esOffline) {
@@ -1449,7 +1409,6 @@ function pintarConfirmacion(datos, esOffline) {
     pantalla.className = 'screen-confirm teal';
   }
 
-  // Type label and direction icon
   const mov = datos.movimiento || 'ENTRADA';
   $('#texto-movimiento').textContent = mov;
   const dirIcon = $('#confirm-dir-icon');
@@ -1459,7 +1418,6 @@ function pintarConfirmacion(datos, esOffline) {
     dirIcon.innerHTML = '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>';
   }
 
-  // Rule 3: FitLine cq sizing for brand and color
   const brandEl = $('#confirm-line-brand');
   const colorEl = $('#confirm-line-color');
   const brandText = nombreMarcaUI(datos.marca || '');
@@ -1473,13 +1431,11 @@ function pintarConfirmacion(datos, esOffline) {
   const cqC = Math.min(48, Math.round(122 / Math.max(colorText.length, 2)));
   colorEl.style.fontSize = `min(128px, ${cqC}cqw)`;
 
-  // Bottom notes
   $('#confirm-note-offline').style.display = esOffline ? 'flex' : 'none';
   const nameFirst = (estado.nombre || '').split(' ')[0] || '';
   $('#confirm-meta-name').textContent = nameFirst;
   $('#confirm-meta-time').textContent = datos.hora || formatHora(new Date());
 
-  // Redraw check animation
   const checkPath = $('#check-path-anim');
   if (checkPath) {
     checkPath.style.animation = 'none';
@@ -1490,13 +1446,9 @@ function pintarConfirmacion(datos, esOffline) {
   avanzarA('pantalla-confirmacion');
   if (navigator.vibrate) navigator.vibrate(120);
 
-  // Las alertas de seguridad no se cierran solas: el portero debe verlas.
   programarAutocierre(!datos.esAlerta);
 }
 
-/* ---------------------------------------------------------------
-   Cierre automático de la confirmación
-   --------------------------------------------------------------- */
 const SEGUNDOS_AUTOCIERRE = 6;
 let temporizadorAutocierre = null;
 
@@ -1521,13 +1473,10 @@ function cancelarAutocierre() {
 function cerrarConfirmacion() {
   cancelarAutocierre();
   $('#pantalla-confirmacion').style.display = 'none';
-  // limpiarEstadoSesion() ya es llamado dentro de volverAlInicio()
+
   volverAlInicio();
 }
 
-/* ---------------------------------------------------------------
-   Hoja de acciones de un equipo: editar o eliminar
-   --------------------------------------------------------------- */
 let origenHojaEquipo = null;
 
 function abrirHojaEquipo(equipo, origen) {
@@ -1547,14 +1496,12 @@ function abrirHojaEquipo(equipo, origen) {
   $('#boton-cerrar-hoja').textContent = 'Cancelar';
   mostrarError('#error-hoja-equipo', '');
 
-  // Ajustar textos según si ya está reportado por hurto
   const esHurtado = Boolean(equipo.reportadoHurto);
   const txtHurto = $('#texto-reportar-hurto');
   const subHurto = $('#subtexto-reportar-hurto');
   if (txtHurto) txtHurto.textContent = esHurtado ? 'Cancelar reporte de hurto' : 'Reportar como hurtado / extraviado';
   if (subHurto) subHurto.textContent = esHurtado ? 'Habilitar equipo nuevamente (recuperado)' : 'Genera alerta inmediata en portería';
 
-  // Editar o eliminar exige conexión y, si el estudiante tiene PIN, haberlo verificado.
   let aviso = '';
   if (!navigator.onLine) {
     aviso = 'Necesitas conexión para gestionar o reportar tus equipos.';
@@ -1707,7 +1654,6 @@ function mostrarAvisoFlotante(texto) {
   }, 2600);
 }
 
-/** Muestra u oculta los números del PIN mientras el estudiante lo crea. */
 function alternarVisibilidadPin(mostrar) {
   const campo = $('#campo-pin-nuevo');
   const boton = $('#boton-ver-pin');
@@ -1715,18 +1661,16 @@ function alternarVisibilidadPin(mostrar) {
   campo.type = mostrar ? 'text' : 'password';
   boton.setAttribute('aria-pressed', String(mostrar));
   boton.setAttribute('aria-label', mostrar ? 'Ocultar PIN' : 'Mostrar PIN');
-  // En SVG, "hidden" es solo atributo (no propiedad): se alterna con toggleAttribute
+
   boton.querySelector('.icono-ojo').toggleAttribute('hidden', mostrar);
   boton.querySelector('.icono-ojo-tachado').toggleAttribute('hidden', !mostrar);
 }
 
-/* Initialization */
 function iniciar() {
   registrarServiceWorker();
   actualizarBarraEstado();
   actualizarSaludo();
 
-  // Consent checkbox interactive styling
   const chkNuevo = $('#campo-acepto-datos');
   chkNuevo?.addEventListener('change', () => {
     const card = $('#consent-card-nuevo');
@@ -1753,7 +1697,6 @@ function iniciar() {
     }
   });
 
-  // Teclado PIN interactivo
   document.querySelectorAll('.btn-key[data-digit]').forEach((btn) => {
     btn.addEventListener('click', () => {
       onPinDigit(btn.dataset.digit);
@@ -1762,7 +1705,6 @@ function iniciar() {
   $('#btn-pin-borrar')?.addEventListener('click', onPinBorrar);
   $('#btn-pin-limpiar')?.addEventListener('click', onPinLimpiar);
 
-  // Soporte teclado físico para el PIN
   window.addEventListener('keydown', (e) => {
     if ($('#modal-guia')?.style.display === 'flex') return;
     if (!$('#hoja-equipo')?.hidden) return;
@@ -1777,7 +1719,6 @@ function iniciar() {
     }
   });
 
-  // Buttons binding
   $('#boton-continuar')?.addEventListener('click', continuarConDocumento);
   $('#campo-documento')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') continuarConDocumento();
@@ -1793,10 +1734,9 @@ function iniciar() {
   $('#boton-guardar-equipo')?.addEventListener('click', guardarEquipoYRegistrar);
   $('#boton-otro-equipo')?.addEventListener('click', () => abrirPantallaEquipoNuevo('pantalla-equipos', false));
 
-  // Back buttons
   $('#boton-atras-equipo')?.addEventListener('click', () => {
     const destino = $('#boton-atras-equipo').dataset.volver || 'pantalla-identificacion';
-    // Si el destino es identificación o anterior a equipos, limpiar sesión
+
     if (destino === 'pantalla-identificacion' || destino === 'pantalla-pin') {
       volverAlInicio();
     } else {
@@ -1816,10 +1756,8 @@ function iniciar() {
     });
   });
 
-  // Done button
   $('#boton-listo')?.addEventListener('click', cerrarConfirmacion);
 
-  // Ver / ocultar el PIN nuevo
   $('#boton-ver-pin')?.addEventListener('click', () => {
     alternarVisibilidadPin($('#campo-pin-nuevo').type === 'password');
   });
@@ -1827,13 +1765,11 @@ function iniciar() {
     e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
   });
 
-  // PIN bloqueado
   $('#boton-bloqueo-inicio')?.addEventListener('click', () => {
     reiniciarAvisosPin();
     volverAlInicio();
   });
 
-  // Hoja de acciones de equipo
   $('#boton-editar-equipo')?.addEventListener('click', editarEquipoSeleccionado);
   $('#boton-reportar-hurto')?.addEventListener('click', pedirConfirmacionHurto);
   $('#boton-confirmar-hurto')?.addEventListener('click', reportarHurtoSeleccionado);
@@ -1854,10 +1790,8 @@ function iniciar() {
     $('#campo-documento').focus();
   });
 
-  // Mostrar directamente la pantalla de identificación
   mostrarPantalla('pantalla-identificacion');
 
-  // Pre-fill remembered document
   const rec = documentoRecordado();
   if (rec) {
     $('#campo-documento').value = rec;
@@ -1871,16 +1805,11 @@ function iniciar() {
   });
   window.addEventListener('offline', actualizarBarraEstado);
 
-  // Alternador de tema manual
   iniciarControlTema();
 
-  // Inicializar botón y comportamiento de Guía de uso
   iniciarGuiaDeUso();
 }
 
-/* =====================================================================
-   CONTROL DE TEMA (CLARO / OSCURO)
-   ===================================================================== */
 const SVG_LUNA = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
 const SVG_SOL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
 
@@ -1894,11 +1823,9 @@ function aplicarTema(tema) {
   document.documentElement.setAttribute('data-theme', tema);
   localStorage.setItem('autogestion-tema', tema);
 
-  // Actualizar meta theme-color para navegadores móviles
   const color = tema === 'dark' ? '#16120F' : '#FAF8F5';
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', color));
 
-  // Actualizar icono en todos los botones de tema del DOM
   const esOscuro = tema === 'dark';
   document.querySelectorAll('[data-alternar-tema]').forEach(btn => {
     btn.innerHTML = esOscuro ? SVG_SOL : SVG_LUNA;
@@ -1919,9 +1846,6 @@ function iniciarControlTema() {
   });
 }
 
-/* =====================================================================
-   COMPORTAMIENTO GUÍA DE USO
-   ===================================================================== */
 function iniciarGuiaDeUso() {
   const modal = $('#modal-guia');
   const botonesAbrir = document.querySelectorAll('[data-abrir-guia]');
@@ -1939,7 +1863,7 @@ function iniciarGuiaDeUso() {
   };
   const cerrarModal = () => {
     modal.style.display = 'none';
-    // Devuelve el foco al "?" que abrió la guía
+
     botonOrigen?.focus();
   };
 
@@ -1947,7 +1871,6 @@ function iniciarGuiaDeUso() {
   btnCerrar?.addEventListener('click', cerrarModal);
   btnEntendido?.addEventListener('click', cerrarModal);
 
-  // Cerrar al tocar fuera de la tarjeta o con la tecla Escape
   modal.addEventListener('click', (e) => {
     if (e.target === modal) cerrarModal();
   });
@@ -1959,3 +1882,10 @@ function iniciarGuiaDeUso() {
 }
 
 document.addEventListener('DOMContentLoaded', iniciar);
+
+async function revisarPendientes() {
+  const records=await self.BDOffline.listarPendientes();
+  const text=records.map(r=>`${r.movimiento || 'Movimiento antiguo'} · ${r.marca} · ${r.fechaEvento}: ${r.ultimoError || 'Pendiente'}`).join('\n');
+  alert(text || 'No hay movimientos pendientes.');
+  await solicitarSincronizacion();
+}

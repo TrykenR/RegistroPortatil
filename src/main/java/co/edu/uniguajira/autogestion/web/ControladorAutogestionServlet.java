@@ -24,9 +24,9 @@ public class ControladorAutogestionServlet extends HttpServlet {
     private final HistorialAccesoDAO historialAccesoDAO = new HistorialAccesoDAO();
 
     @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response) 
+    protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        
+
         response.setContentType("application/json;charset=UTF-8");
         PrintWriter out = response.getWriter();
 
@@ -39,13 +39,21 @@ public class ControladorAutogestionServlet extends HttpServlet {
 
         try {
             Estudiante estudiante = estudianteDAO.buscarPorIdentificador(identificador.trim());
-            
+
             if (estudiante == null) {
-                // Estudiante NO existe en la BD -> Retornar estado NUEVO explícito
+
                 response.setStatus(HttpServletResponse.SC_OK);
                 out.print("{\"encontrado\":false,\"estado\":\"NUEVO\"}");
             } else {
-                // Cargar dispositivos del estudiante
+                if (!"true".equals(request.getParameter("detalle")) || !SeguridadEstudiante.autorizado(request, estudiante.getIdEstudiante())) {
+                    out.print("{" + co.edu.uniguajira.autogestion.util.JsonUtil.campo("encontrado", true) + ","
+                        + co.edu.uniguajira.autogestion.util.JsonUtil.campo("estado", "IDENTIFICADO") + ","
+                        + co.edu.uniguajira.autogestion.util.JsonUtil.campo("idEstudiante", estudiante.getIdEstudiante()) + ","
+                        + co.edu.uniguajira.autogestion.util.JsonUtil.campo("tienePin", estudiante.isTienePin()) + ","
+                        + co.edu.uniguajira.autogestion.util.JsonUtil.campo("requierePin", true) + "}");
+                    return;
+                }
+
                 List<Dispositivo> dispositivos = dispositivoDAO.buscarPorEstudiante(estudiante.getIdEstudiante());
                 String estadoFlujo = dispositivos.isEmpty() ? "SIN_EQUIPOS" : "FRECUENTE";
 
@@ -55,39 +63,38 @@ public class ControladorAutogestionServlet extends HttpServlet {
                     int ultimoMov = historialAccesoDAO.obtenerUltimoMovimientoHoy(d.getIdDispositivo());
                     String proximoMov = (ultimoMov == HistorialAccesoDAO.ENTRADA) ? "SALIDA" : "ENTRADA";
 
-                    dispJson.append(String.format(
-                        "{\"id\":%d,\"id_dispositivo\":%d,\"marca\":\"%s\",\"color\":\"%s\",\"alias\":\"%s\",\"numeroSerie\":\"%s\",\"reportadoHurto\":%b,\"ultimoMovimiento\":%d,\"siguienteMovimiento\":\"%s\"}",
-                        d.getIdDispositivo(), d.getIdDispositivo(),
-                        d.getMarca() != null ? d.getMarca() : "",
-                        d.getColor() != null ? d.getColor() : "",
-                        d.getAlias() != null ? d.getAlias().replace("\"", "'") : "",
-                        d.getNumeroSerie() != null ? d.getNumeroSerie().replace("\"", "'") : "",
-                        d.isReportadoHurto(),
-                        ultimoMov,
-                        proximoMov
-                    ));
+                    dispJson.append("{")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("id",d.getIdDispositivo())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("id_dispositivo",d.getIdDispositivo())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("marca",d.getMarca())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("color",d.getColor())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("alias",d.getAlias())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("numeroSerie",d.getNumeroSerie())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("descripcion",d.getDescripcion())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("reportadoHurto",d.isReportadoHurto())).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("ultimoMovimiento",ultimoMov)).append(",")
+                      .append(co.edu.uniguajira.autogestion.util.JsonUtil.campo("siguienteMovimiento",proximoMov)).append("}");
                     if (i < dispositivos.size() - 1) dispJson.append(",");
                 }
                 dispJson.append("]");
 
                 response.setStatus(HttpServletResponse.SC_OK);
-                out.printf("{\"encontrado\":true,\"estado\":\"%s\",\"idEstudiante\":%d,\"id_estudiante\":%d,\"nombre\":\"%s\",\"nombre_completo\":\"%s\",\"consentimiento\":%b,\"acepto_tratamiento_datos\":%b,\"tienePin\":%b,\"tiene_pin\":%b,\"dispositivos\":%s}",
-                        estadoFlujo,
-                        estudiante.getIdEstudiante(), estudiante.getIdEstudiante(),
-                        estudiante.getNombreCompleto() != null ? estudiante.getNombreCompleto() : "",
-                        estudiante.getNombreCompleto() != null ? estudiante.getNombreCompleto() : "",
-                        estudiante.isAceptoTratamientoDatos(), estudiante.isAceptoTratamientoDatos(),
-                        estudiante.isTienePin(), estudiante.isTienePin(),
-                        dispJson.toString());
+                out.print("{" + co.edu.uniguajira.autogestion.util.JsonUtil.campo("encontrado",true) + ","
+                    + co.edu.uniguajira.autogestion.util.JsonUtil.campo("estado",estadoFlujo) + ","
+                    + co.edu.uniguajira.autogestion.util.JsonUtil.campo("idEstudiante",estudiante.getIdEstudiante()) + ","
+                    + co.edu.uniguajira.autogestion.util.JsonUtil.campo("nombre",estudiante.getNombreCompleto()) + ","
+                    + co.edu.uniguajira.autogestion.util.JsonUtil.campo("consentimiento",estudiante.isAceptoTratamientoDatos()) + ","
+                    + co.edu.uniguajira.autogestion.util.JsonUtil.campo("tienePin",estudiante.isTienePin()) + ",\"autorizado\":true,\"dispositivos\":" + dispJson + "}");
+
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            getServletContext().log("No se pudo consultar el estudiante.", e);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.printf("{\"error\":\"Error en base de datos: %s\"}", e.getMessage().replace("\"", "'"));
+            out.print(co.edu.uniguajira.autogestion.util.JsonUtil.error("No se pudo consultar el estudiante."));
         } catch (Exception e) {
-            e.printStackTrace();
+            getServletContext().log("No se pudo consultar el estudiante.", e);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.printf("{\"error\":\"Error interno: %s\"}", e.getMessage().replace("\"", "'"));
+            out.print(co.edu.uniguajira.autogestion.util.JsonUtil.error("No se pudo consultar el estudiante."));
         }
     }
 }

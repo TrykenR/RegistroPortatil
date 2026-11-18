@@ -11,7 +11,6 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-/** POST /api/admin/logout — cierra la sesión del panel. */
 @WebServlet("/api/admin/logout")
 public class AdminLogoutServlet extends HttpServlet {
 

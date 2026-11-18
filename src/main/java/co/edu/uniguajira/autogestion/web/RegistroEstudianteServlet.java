@@ -11,20 +11,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-/**
- * CASO A · primer contacto total (identificador no existía en Estudiantes)
- * POST /api/estudiante/nuevo   (numeroDocumento, nombres, apellidos, aceptoTratamiento)
- *
- * Autogestión real: nadie de portería valida esta alta. El costo de ese
- * ahorro es que el "nombre" queda tal como lo escribió el estudiante —
- * si la universidad ya tiene un sistema académico, este método se
- * reemplaza por una consulta a ese sistema en vez de un INSERT ciego.
- *
- * aceptoTratamiento es obligatorio (Ley 1581 de 2012, Habeas Data):
- * sin la casilla marcada en el frontend, este servlet ni siquiera
- * intenta crear el estudiante — no existe un registro "a medias" sin
- * consentimiento.
- */
 @WebServlet("/api/estudiante/nuevo")
 public class RegistroEstudianteServlet extends HttpServlet {
 
@@ -40,8 +26,6 @@ public class RegistroEstudianteServlet extends HttpServlet {
         String numeroDocumento = peticion.getParameter("numeroDocumento");
         String codigoEstudiantil = peticion.getParameter("codigoEstudiantil");
 
-        // Si llegó un solo identificador en numeroDocumento pero empieza con '0',
-        // o si llegó en codigoEstudiantil pero NO empieza con '0', se clasifica automáticamente.
         if (numeroDocumento != null && !numeroDocumento.isBlank() && (codigoEstudiantil == null || codigoEstudiantil.isBlank())) {
             if (numeroDocumento.trim().startsWith("0")) {
                 codigoEstudiantil = numeroDocumento.trim();
@@ -77,7 +61,7 @@ public class RegistroEstudianteServlet extends HttpServlet {
             return;
         }
 
-        if (pin != null && !pin.isBlank() && !pin.matches("\\d{4}")) {
+        if (pin == null || !pin.matches("\\d{4}")) {
             respuesta.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             salida.print(JsonUtil.error("El PIN debe tener exactamente 4 dígitos numéricos."));
             return;
@@ -89,7 +73,8 @@ public class RegistroEstudianteServlet extends HttpServlet {
                     tieneCodigo ? codigoEstudiantil.trim() : null,
                     nombres.trim(), apellidos.trim(), true,
                     (pin != null && !pin.isBlank()) ? pin.trim() : null);
-            salida.print("{" + JsonUtil.campo("ok", true) + ","
+            String token = SeguridadEstudiante.iniciar(peticion, idEstudiante);
+            salida.print("{" + JsonUtil.campo("tokenOffline", token) + "," + JsonUtil.campo("ok", true) + ","
                     + JsonUtil.campo("idEstudiante", idEstudiante) + "}");
 
         } catch (java.sql.SQLIntegrityConstraintViolationException e) {

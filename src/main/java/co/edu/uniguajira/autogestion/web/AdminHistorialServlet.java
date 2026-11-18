@@ -18,34 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
 
-/**
- * GET /api/admin/historial
- * Parámetros, TODOS opcionales — el que no venga simplemente no filtra:
- *   documento    -> busca por número de documento O código estudiantil
- *                   (coincidencia parcial, el buscador que pediste)
- *   marca, color, movimiento, origen -> coincidencia exacta contra los
- *                   catálogos (los mismos valores que devuelve /api/catalogos)
- *   fechaDesde, fechaHasta -> formato yyyy-MM-dd, filtran por
- *                   fecha_hora_evento (cuándo pasó, no cuándo se guardó)
- *   pagina       -> número de página, empezando en 1 (por defecto 1)
- *
- * Protegido por FiltroSesionAdmin: solo responde si ya hay sesión
- * iniciada por AdminLoginServlet.
- *
- * PAGINACIÓN (punto 5 de las mejoras): antes esto devolvía como mucho
- * 300 filas y ya — con meses de historial real eso se queda corto y,
- * peor, silencioso (el administrador no tenía forma de saber que había
- * más resultados sin verlos). Ahora se hacen DOS consultas: una cuenta
- * cuántas filas cumplen los filtros en total (totalRegistros), y otra
- * trae solo la página pedida con LIMIT/OFFSET. El frontend arma los
- * botones "Anterior/Siguiente" con ese total.
- *
- * SEGURIDAD: aunque los filtros son dinámicos (no siempre son los
- * mismos), el SQL NUNCA se arma concatenando el valor del filtro. Cada
- * pedazo de condición usa '?' y el valor real se agrega como parámetro
- * de PreparedStatement más abajo — la parte dinámica es solo CUÁLES
- * condiciones entran, no CÓMO entran.
- */
 @WebServlet("/api/admin/historial")
 public class AdminHistorialServlet extends HttpServlet {
 
@@ -83,8 +55,7 @@ public class AdminHistorialServlet extends HttpServlet {
         try {
             pagina = Math.max(1, Integer.parseInt(peticion.getParameter("pagina")));
         } catch (NumberFormatException ignorado) {
-            // Si no viene o viene mal, se asume página 1 — no es un error
-            // del usuario lo bastante grave como para rechazar la petición.
+
         }
         boolean exportar = "true".equalsIgnoreCase(peticion.getParameter("exportar"));
         int filasPorPagina = exportar ? FILAS_MAXIMAS_EXPORTACION : FILAS_POR_PAGINA;
@@ -114,7 +85,6 @@ public class AdminHistorialServlet extends HttpServlet {
                         String doc = rs.getString("numero_documento");
                         String cod = rs.getString("codigo_estudiantil");
 
-                        // Auto-clasificación si en BD quedó cruzado (ej. código que empieza con 0 guardado en doc)
                         if (doc != null && doc.trim().startsWith("0") && (cod == null || cod.isBlank())) {
                             cod = doc;
                             doc = null;
@@ -167,7 +137,6 @@ public class AdminHistorialServlet extends HttpServlet {
         }
     }
 
-    /** Cuenta cuántas filas cumplen los mismos filtros, sin traerlas todas. */
     private long contarTotal(Connection cn, String condiciones, List<Object> parametros)
             throws SQLException {
         String sql = "SELECT COUNT(*) FROM Vista_Historial_Accesos" + condiciones;
@@ -181,7 +150,6 @@ public class AdminHistorialServlet extends HttpServlet {
         }
     }
 
-    /** Agrega "AND columna = ?" solo si el valor vino en la petición. */
     private void agregarFiltroExacto(StringBuilder sql, List<Object> parametros,
                                      String columna, String valor) {
         if (valor != null && !valor.isBlank()) {
@@ -190,11 +158,6 @@ public class AdminHistorialServlet extends HttpServlet {
         }
     }
 
-    /**
-     * Busca por número de documento, código estudiantil o nombre del
-     * estudiante (coincidencia parcial). Escapa % y _ que el usuario pudiera escribir a mano,
-     * para que no se interpreten como comodines de LIKE.
-     */
     private void agregarFiltroDocumento(StringBuilder sql, List<Object> parametros, String valor) {
         if (valor == null || valor.isBlank()) return;
 

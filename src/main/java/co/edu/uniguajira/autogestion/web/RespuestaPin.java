@@ -3,16 +3,6 @@ package co.edu.uniguajira.autogestion.web;
 import co.edu.uniguajira.autogestion.dao.EstudianteDAO;
 import co.edu.uniguajira.autogestion.util.JsonUtil;
 
-/**
- * Respuestas JSON comunes cuando un PIN falla. Las usan todos los
- * endpoints que piden PIN (verificación, salida temprana y gestión de
- * equipos), para que el frontend reciba siempre los mismos campos:
- *
- *   errorPin          true en ambos casos
- *   intentosRestantes cuántos intentos quedan antes del bloqueo
- *   bloqueado         true cuando ya no se puede intentar
- *   minutosRestantes  minutos que faltan para desbloquear
- */
 final class RespuestaPin {
 
     private RespuestaPin() { }

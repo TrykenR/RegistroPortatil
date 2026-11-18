@@ -13,17 +13,6 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 
-/**
- * Protege /api/admin/* exigiendo una sesión ya autenticada, EXCEPTO
- * el propio endpoint de login (que es justamente el que crea esa
- * sesión) y el de logout (que debe poder cerrarla aunque, por lo que
- * sea, ya se haya vencido).
- *
- * Este es el único punto del backend con control de acceso por
- * contraseña — todo el resto de /api/* es deliberadamente abierto,
- * porque el flujo del estudiante es autogestión sin clave. Ver el
- * comentario de AdminLoginServlet para la justificación completa.
- */
 @WebFilter("/api/admin/*")
 public class FiltroSesionAdmin implements jakarta.servlet.Filter {
 
@@ -43,7 +32,8 @@ public class FiltroSesionAdmin implements jakarta.servlet.Filter {
         }
 
         HttpSession sesion = solicitudHttp.getSession(false);
-        boolean autenticado = sesion != null && sesion.getAttribute("administradorAutenticado") != null;
+        boolean autenticado = SesionAdmin.vigente(sesion,System.currentTimeMillis());
+        if(!autenticado && sesion!=null)sesion.removeAttribute("administradorAutenticado");
 
         if (!autenticado) {
             respuestaHttp.setContentType("application/json;charset=UTF-8");

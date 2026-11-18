@@ -2,15 +2,15 @@ package co.edu.uniguajira.autogestion.modelo;
 
 import java.util.Date;
 
-/**
- * POJO de la tabla Dispositivos_Estudiante.
- */
 public class Dispositivo {
 
     private int idDispositivo;
     private int idEstudiante;
     private int idMarca;
     private int idColor;
+    private String descripcion;
+    public String getDescripcion() { return descripcion; }
+    public void setDescripcion(String valor) { descripcion=valor; }
     private String alias;
     private String numeroSerie;
     private boolean reportadoHurto;
@@ -21,8 +21,8 @@ public class Dispositivo {
 
     public Dispositivo() { }
 
-    public Dispositivo(int idDispositivo, int idEstudiante, int idMarca, int idColor, 
-                       String alias, String numeroSerie, boolean reportadoHurto, 
+    public Dispositivo(int idDispositivo, int idEstudiante, int idMarca, int idColor,
+                       String alias, String numeroSerie, boolean reportadoHurto,
                        Date fechaReporteHurto, String motivoReporte, String marca, String color) {
         this.idDispositivo = idDispositivo;
         this.idEstudiante = idEstudiante;
@@ -37,7 +37,6 @@ public class Dispositivo {
         this.color = color;
     }
 
-    // Getters y Setters
     public int getIdDispositivo() { return idDispositivo; }
     public void setIdDispositivo(int idDispositivo) { this.idDispositivo = idDispositivo; }
 

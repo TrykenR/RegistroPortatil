@@ -1,17 +1,12 @@
 package co.edu.uniguajira.autogestion.modelo;
 
-/**
- * POJO de la tabla Estudiantes. No conoce SQL ni HTTP: el DAO lo llena,
- * el servlet lo serializa.
- */
 public class Estudiante {
 
     private int idEstudiante;
     private String numeroDocumento;
     private String codigoEstudiantil;
     private String nombreCompleto;
-    // Habeas Data (Ley 1581 de 2012): si aún no ha dado su consentimiento,
-    // el flujo debe pedírselo antes de dejarlo avanzar.
+
     private boolean aceptoTratamientoDatos;
     private boolean tienePin;
 

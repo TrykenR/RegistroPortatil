@@ -1,169 +1,85 @@
 package co.edu.uniguajira.autogestion.web;
-
-import co.edu.uniguajira.autogestion.dao.DispositivoDAO;
+import co.edu.uniguajira.autogestion.util.*;
 import co.edu.uniguajira.autogestion.dao.EstudianteDAO;
-import co.edu.uniguajira.autogestion.dao.HistorialAccesoDAO;
-import co.edu.uniguajira.autogestion.modelo.Dispositivo;
-import co.edu.uniguajira.autogestion.modelo.HistorialAcceso;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
+import jakarta.servlet.http.*;
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.sql.SQLException;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.sql.*;
+import java.time.*;
 
-@WebServlet({"/api/accesos", "/api/acceso"})
+@WebServlet({"/api/accesos","/api/acceso"})
 public class RegistroAccesoServlet extends HttpServlet {
+ protected void doPost(HttpServletRequest r,HttpServletResponse s)throws IOException {
+  s.setContentType("application/json;charset=UTF-8");
+  try {
+   int student=Integer.parseInt(param(r,"idEstudiante","id_estudiante"));
+   int device=Integer.parseInt(param(r,"idDispositivo","id_dispositivo"));
+   String event=r.getParameter("eventoId"), movimiento=r.getParameter("movimiento");
+   if(event==null || !event.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}") || !("ENTRADA".equals(movimiento)||"SALIDA".equals(movimiento))) {
+    reply(s,400,"Falta el identificador único o el movimiento del evento.");return;
+   }
+   int mov="ENTRADA".equals(movimiento)?1:2;
+   boolean offline=r.getParameter("fechaEventoCliente")!=null;
+   LocalDateTime now=LocalDateTime.now(ZoneId.of("America/Bogota")).withNano(0);
+   LocalDateTime date=offline?LocalDateTime.parse(r.getParameter("fechaEventoCliente")).withNano(0):now;
+   if(date.isAfter(now.plusMinutes(5)) || date.isBefore(now.minusDays(7))){reply(s,409,"Fecha fuera del rango permitido; requiere revisión de portería.");return;}
+   try(Connection c=ConexionBD.obtenerConexion()) {
+    c.setAutoCommit(false);
+    try {
+     String marca,color;
+     boolean hurtado;
+     try(PreparedStatement p=c.prepareStatement("SELECT d.id_estudiante,d.activo,d.reportado_hurto,m.nombre marca,c.nombre color FROM Dispositivos_Estudiante d JOIN Marcas m ON m.id_marca=d.id_marca JOIN Colores c ON c.id_color=d.id_color WHERE d.id_dispositivo=? FOR UPDATE")) {
+      p.setInt(1,device);
+      try(ResultSet rs=p.executeQuery()) {
+       if(!rs.next() || rs.getInt("id_estudiante")!=student){reply(s,403,"El equipo no pertenece al estudiante.");return;}
+       marca=rs.getString("marca");color=rs.getString("color");hurtado=rs.getBoolean("reportado_hurto");
 
-    private static final java.time.ZoneId ZONA_COLOMBIA = java.time.ZoneId.of("America/Bogota");
-
-    private final DispositivoDAO dispositivoDAO = new DispositivoDAO();
-    private final EstudianteDAO estudianteDAO = new EstudianteDAO();
-    private final HistorialAccesoDAO historialAccesoDAO = new HistorialAccesoDAO();
-
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) 
-            throws ServletException, IOException {
-        
-        response.setContentType("application/json;charset=UTF-8");
-        PrintWriter out = response.getWriter();
-
-        String idEstudianteParam = request.getParameter("idEstudiante") != null ? 
-                request.getParameter("idEstudiante") : request.getParameter("id_estudiante");
-                
-        String idDispositivoParam = request.getParameter("idDispositivo") != null ? 
-                request.getParameter("idDispositivo") : request.getParameter("id_dispositivo");
-
-        String fechaEventoParam = request.getParameter("fechaEvento");
-        if (fechaEventoParam == null || fechaEventoParam.isBlank()) {
-            fechaEventoParam = request.getParameter("fechaEventoCliente");
+       try(PreparedStatement q=c.prepareStatement("SELECT id_dispositivo,id_tipo_movimiento,fecha_hora_evento,id_origen FROM Historial_Accesos WHERE evento_id=?")) {
+        q.setString(1,event);
+        try(ResultSet prior=q.executeQuery()) {
+         if(prior.next()) {
+          if(prior.getInt(1)!=device || prior.getInt(2)!=mov || (offline && prior.getInt(4)==2 && !prior.getTimestamp(3).toLocalDateTime().equals(date))) {reply(s,409,"El identificador del evento ya tiene otros datos.");return;}
+          success(s,event,movimiento,marca,color,true);return;
+         }
         }
-        String pinParam = request.getParameter("pin");
-        String idOrigenParam = request.getParameter("idOrigen");
-
-        if (idEstudianteParam == null || idDispositivoParam == null) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            out.print("{\"ok\":false,\"mensaje\":\"Parámetros incompletos\"}");
-            return;
-        }
-
-        try {
-            int idEstudiante = Integer.parseInt(idEstudianteParam.trim());
-            int idDispositivo = Integer.parseInt(idDispositivoParam.trim());
-
-            // 1. Validar propiedad del equipo
-            if (!dispositivoDAO.perteneceAEstudiante(idDispositivo, idEstudiante)) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                out.print("{\"ok\":false,\"mensaje\":\"El equipo no pertenece a este estudiante\"}");
-                return;
-            }
-
-            // 2. Obtener datos del dispositivo
-            Dispositivo dispositivo = dispositivoDAO.buscarPorId(idDispositivo);
-            if (dispositivo == null) {
-                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                out.print("{\"ok\":false,\"mensaje\":\"Dispositivo no encontrado\"}");
-                return;
-            }
-
-            // 3. Validar si está reportado como hurtado
-            if (dispositivo.isReportadoHurto()) {
-                dispositivoDAO.registrarAlertaSeguridad(idDispositivo, "HURTO", "Intento de ingreso con equipo reportado como hurtado");
-                response.setStatus(HttpServletResponse.SC_OK);
-                out.printf("{\"ok\":true,\"alerta\":true,\"titulo\":\"ALERTA DE SEGURIDAD\",\"marca\":\"%s\",\"color\":\"%s\",\"hora\":\"%s\"}",
-                        dispositivo.getMarca(), dispositivo.getColor(), formatHoraActual());
-                return;
-            }
-
-            // 4. Determinar fecha del evento y origen (soporta offline si viene en la petición)
-            boolean esSincronizacionOffline = (request.getParameter("fechaEventoCliente") != null && !request.getParameter("fechaEventoCliente").isBlank())
-                    || "2".equals(idOrigenParam);
-            int idOrigenFinal = esSincronizacionOffline ? HistorialAcceso.ORIGEN_OFFLINE_SINCRONIZADO : HistorialAcceso.ORIGEN_ONLINE;
-
-            LocalDateTime fechaEvento = fechaEventoParam != null && !fechaEventoParam.isBlank() ?
-                    LocalDateTime.parse(fechaEventoParam.replace(" ", "T")) : LocalDateTime.now(ZONA_COLOMBIA);
-
-            // 5. Antirrebote (solo para eventos en vivo, para no descartar sincronizaciones offline legítimas)
-            if (!esSincronizacionOffline && historialAccesoDAO.existeRegistroReciente(idDispositivo)) {
-                response.setStatus(HttpServletResponse.SC_OK);
-                out.printf("{\"ok\":true,\"movimiento\":\"REGISTRADO\",\"marca\":\"%s\",\"color\":\"%s\",\"hora\":\"%s\",\"mensaje\":\"Registro duplicado evitado por antirrebote\"}",
-                        dispositivo.getMarca(), dispositivo.getColor(), formatHoraActual());
-                return;
-            }
-
-            // 6. Calcular siguiente movimiento (Entrada / Salida inteligente)
-            HistorialAccesoDAO.ResultadoSiguienteMovimiento sig = 
-                    historialAccesoDAO.calcularSiguienteMovimiento(idDispositivo, fechaEvento);
-
-            // Si es sincronización offline, evitar insertar duplicados exactos si ya llegó la misma marca
-            if (esSincronizacionOffline && historialAccesoDAO.existeEventoIdentico(idDispositivo, sig.movimiento, fechaEvento)) {
-                response.setStatus(HttpServletResponse.SC_OK);
-                String tipoTexto = (sig.movimiento == HistorialAccesoDAO.ENTRADA) ? "ENTRADA" : "SALIDA";
-                out.printf("{\"ok\":true,\"movimiento\":\"%s\",\"marca\":\"%s\",\"color\":\"%s\",\"hora\":\"%s\",\"mensaje\":\"Sincronización duplicada omitida\"}",
-                        tipoTexto, dispositivo.getMarca(), dispositivo.getColor(), formatHoraActual());
-                return;
-            }
-
-            if (!sig.permitido && !esSincronizacionOffline) {
-                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                out.print("{\"ok\":false,\"mensaje\":\"Debes esperar un momento antes de registrar otro movimiento.\"}");
-                return;
-            }
-
-            // Si es salida antes de 45 minutos y requiere PIN (solo aplica en vivo, offline se respeta la marca del cel):
-            if (sig.requierePin && !esSincronizacionOffline) {
-                if (pinParam == null || pinParam.isBlank()) {
-                    response.setStatus(HttpServletResponse.SC_OK);
-                    out.printf("{\"ok\":false,\"requierePin\":true,\"minutosTranscurridos\":%d,\"mensaje\":\"Para registrar salida antes de 45 minutos ingresa tu PIN de seguridad.\"}",
-                            sig.minutosTranscurridos != null ? sig.minutosTranscurridos : 0);
-                    return;
-                }
-
-                // Verificar el PIN del estudiante
-                EstudianteDAO.ResultadoPin resPin = estudianteDAO.verificarPin(idEstudiante, pinParam.trim());
-                if (resPin == EstudianteDAO.ResultadoPin.BLOQUEADO) {
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                    out.print(RespuestaPin.bloqueado(estudianteDAO.minutosBloqueoRestantes(idEstudiante)));
-                    return;
-                }
-                if (resPin != EstudianteDAO.ResultadoPin.CORRECTO && resPin != EstudianteDAO.ResultadoPin.NO_TIENE_PIN) {
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    out.print(RespuestaPin.incorrecto(estudianteDAO.intentosRestantesPin(idEstudiante)));
-                    return;
-                }
-            }
-
-            // 7. Registrar usando el POJO HistorialAcceso
-            HistorialAcceso historial = new HistorialAcceso();
-            historial.setIdDispositivo(idDispositivo);
-            historial.setIdTipoMovimiento(sig.movimiento); // 1 = ENTRADA, 2 = SALIDA
-            historial.setIdOrigen(idOrigenFinal);
-            historial.setFechaHoraEvento(fechaEvento);
-
-            historialAccesoDAO.registrar(historial);
-
-            String tipoTexto = (sig.movimiento == HistorialAccesoDAO.ENTRADA) ? "ENTRADA" : "SALIDA";
-
-            response.setStatus(HttpServletResponse.SC_OK);
-            out.printf("{\"ok\":true,\"movimiento\":\"%s\",\"marca\":\"%s\",\"color\":\"%s\",\"hora\":\"%s\"}",
-                    tipoTexto, dispositivo.getMarca(), dispositivo.getColor(), formatHoraActual());
-
-        } catch (NumberFormatException e) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            out.print("{\"ok\":false,\"mensaje\":\"Identificadores no válidos\"}");
-        } catch (SQLException e) {
-            e.printStackTrace();
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.printf("{\"ok\":false,\"mensaje\":\"Error SQL: %s\"}", e.getMessage().replace("\"", "'"));
-        }
-    }
-
-    private String formatHoraActual() {
-        return LocalDateTime.now(ZONA_COLOMBIA).format(DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.forLanguageTag("es-CO")));
-    }
+       }
+       if(!rs.getBoolean("activo")){reply(s,409,"Equipo inactivo; requiere revisión.");return;}
+      }
+     }
+     if(hurtado){reply(s,409,"Equipo reportado por hurto; requiere revisión de portería.");return;}
+     LocalDateTime last=null;int lastMov=0;
+     try(PreparedStatement p=c.prepareStatement("SELECT id_tipo_movimiento,fecha_hora_evento FROM Historial_Accesos WHERE id_dispositivo=? ORDER BY fecha_hora_evento DESC,id_registro DESC LIMIT 1")) {
+      p.setInt(1,device);try(ResultSet rs=p.executeQuery()){if(rs.next()){lastMov=rs.getInt(1);last=rs.getTimestamp(2).toLocalDateTime();}}
+     }
+     if(last!=null && !date.isAfter(last)){reply(s,409,"Llegó un movimiento anterior al último confirmado; requiere revisión.");return;}
+     boolean sameDay=last!=null && last.toLocalDate().equals(date.toLocalDate());
+     int expected=sameDay && lastMov==1?2:1;
+     if(mov!=expected || (sameDay && Duration.between(last,date).getSeconds()<5)) {reply(s,409,"El estado del equipo cambió o el movimiento es demasiado reciente. Actualiza tus equipos o solicita revisión.");return;}
+     if(mov==2 && sameDay && Duration.between(last,date).toMinutes()<45) {
+      if(offline){reply(s,409,"Salida rápida sin validación en línea; requiere revisión de portería.");return;}
+      String pin=r.getParameter("pin");
+      if(pin==null || pin.isBlank()) {
+       s.getWriter().print("{\"ok\":false,\"requierePin\":true,\"mensaje\":\"Confirma tu PIN para salir antes de 45 minutos.\"}");return;
+      }
+      EstudianteDAO d=new EstudianteDAO();
+      EstudianteDAO.ResultadoPin check=d.verificarPin(student,pin);
+      if(check!=EstudianteDAO.ResultadoPin.CORRECTO) {
+       s.setStatus(check==EstudianteDAO.ResultadoPin.BLOQUEADO?403:401);
+       s.getWriter().print(check==EstudianteDAO.ResultadoPin.BLOQUEADO?RespuestaPin.bloqueado(d.minutosBloqueoRestantes(student)):RespuestaPin.incorrecto(d.intentosRestantesPin(student)));return;
+      }
+     }
+     try(PreparedStatement p=c.prepareStatement("INSERT INTO Historial_Accesos(id_dispositivo,id_tipo_movimiento,id_origen,fecha_hora_evento,fecha_hora_sincronizado,evento_id) VALUES(?,?,?,?,?,?)")) {
+      p.setInt(1,device);p.setInt(2,mov);p.setInt(3,offline?2:1);p.setTimestamp(4,Timestamp.valueOf(date));p.setTimestamp(5,Timestamp.valueOf(now));p.setString(6,event);p.executeUpdate();
+     }
+     c.commit();success(s,event,movimiento,marca,color,false);
+    } finally { c.rollback(); }
+   }
+  } catch(IllegalArgumentException | java.time.format.DateTimeParseException e) {reply(s,400,"Datos de movimiento inválidos.");}
+  catch(SQLException e){getServletContext().log("Error registrando movimiento",e);reply(s,503,"No se pudo confirmar el movimiento. Conserva el pendiente y reintenta.");}
+ }
+ private static String param(HttpServletRequest r,String a,String b){String v=r.getParameter(a);return v==null?r.getParameter(b):v;}
+ private static void reply(HttpServletResponse s,int code,String message)throws IOException{s.setStatus(code);s.getWriter().print(JsonUtil.error(message));}
+ private static void success(HttpServletResponse s,String id,String mov,String marca,String color,boolean duplicate)throws IOException {
+  s.getWriter().print("{\"ok\":true,"+JsonUtil.campo("eventoId",id)+","+JsonUtil.campo("movimiento",mov)+","+JsonUtil.campo("marca",marca)+","+JsonUtil.campo("color",color)+","+JsonUtil.campo("duplicado",duplicate)+"}");
+ }
 }

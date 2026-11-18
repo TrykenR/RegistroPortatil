@@ -1,0 +1,8 @@
+.git
+.debug
+.idea
+target
+*.war
+*.log
+.env
+.env.*

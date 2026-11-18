@@ -18,3 +18,7 @@ desing-reference/
 *.bak
 copia_*.sql
 temp_*
+.debug/
+.env
+.env.*
+!src/main/webapp/fuentes/OFL.txt

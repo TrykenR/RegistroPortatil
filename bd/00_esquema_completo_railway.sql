@@ -242,3 +242,92 @@ ON DUPLICATE KEY UPDATE nombre = VALUES(nombre);
 -- Administrador por defecto: admin / cambiar123
 INSERT IGNORE INTO Administradores (usuario, clave_hash) VALUES
     ('admin', '$2a$10$jmbbxYSV0h2I0.5R7ZKCQewUstt5KIFxmMG/I/nq53mSrgcgFegtu');
+
+-- =====================================================================
+-- 07 · Completar catálogos de marcas y colores
+--
+-- La app ofrece marcas y colores que no existían en la base de datos
+-- (Huawei, "Otra", Rosado, Dorado, Verde, "Otro"). Al no encontrarlos,
+-- el equipo se guardaba con el primer valor del catálogo (por ejemplo
+-- HP o Negro). Este script los agrega sin tocar los que ya existen.
+--
+-- "Apple" se guarda como la marca existente MAC y "Plata" como el color
+-- existente PLATEADO (lo resuelve app.js), por eso no se agregan aquí.
+-- =====================================================================
+
+INSERT IGNORE INTO Marcas (nombre) VALUES
+    ('HUAWEI'),
+    ('OTRA');
+
+INSERT IGNORE INTO Colores (nombre, codigo_hex) VALUES
+    ('ROSADO', '#E3A3B5'),
+    ('DORADO', '#CFAE6C'),
+    ('VERDE',  '#2E6A4E'),
+    ('OTRO',   '#C9C2B7');
+
+CREATE TABLE IF NOT EXISTS Autorizaciones_Offline (
+ token_hash CHAR(64) PRIMARY KEY, id_estudiante INT UNSIGNED NOT NULL,
+ creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, vence_en DATETIME NOT NULL,
+ KEY idx_autorizacion_estudiante (id_estudiante)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS Auditoria_Administrativa (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, usuario VARCHAR(40) NOT NULL,
+ accion VARCHAR(40) NOT NULL, entidad_id INT UNSIGNED NOT NULL,
+ motivo VARCHAR(500) NOT NULL, fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Administradores' AND COLUMN_NAME='rol'), 'SELECT 1', 'ALTER TABLE Administradores ADD COLUMN rol ENUM(''ADMIN'',''PORTERIA'') NOT NULL DEFAULT ''PORTERIA''');
+PREPARE migration_stmt FROM @migration_sql;
+EXECUTE migration_stmt;
+DEALLOCATE PREPARE migration_stmt;
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Dispositivos_Estudiante' AND COLUMN_NAME='descripcion'), 'SELECT 1', 'ALTER TABLE Dispositivos_Estudiante ADD COLUMN descripcion VARCHAR(500) NULL');
+PREPARE migration_stmt FROM @migration_sql;
+EXECUTE migration_stmt;
+DEALLOCATE PREPARE migration_stmt;
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Historial_Accesos' AND COLUMN_NAME='evento_id'), 'SELECT 1', 'ALTER TABLE Historial_Accesos ADD COLUMN evento_id CHAR(36) NULL UNIQUE');
+PREPARE migration_stmt FROM @migration_sql;
+EXECUTE migration_stmt;
+DEALLOCATE PREPARE migration_stmt;
+ALTER TABLE Estudiantes MODIFY pin_hash VARCHAR(128) NULL;
+ALTER TABLE Alertas_Seguridad MODIFY descripcion VARCHAR(500) NOT NULL;
+ALTER TABLE Dispositivos_Estudiante MODIFY numero_serie VARCHAR(100) NULL;
+ALTER TABLE Dispositivos_Estudiante MODIFY motivo_reporte VARCHAR(500) NULL;
+
+
+-- Historial permanente independiente de las alertas activas. Base local seleccionada.
+CREATE TABLE IF NOT EXISTS Migraciones_Locales (
+ version VARCHAR(64) PRIMARY KEY, aplicado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS Historial_Hurtos (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ id_dispositivo INT UNSIGNED NOT NULL,
+ accion VARCHAR(20) NOT NULL,
+ responsable VARCHAR(80) NOT NULL,
+ motivo VARCHAR(500) NOT NULL,
+ fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ estudiante VARCHAR(255), documento VARCHAR(20), codigo VARCHAR(20),
+ marca VARCHAR(40), color VARCHAR(30), serial VARCHAR(100),
+ fuente VARCHAR(20) NOT NULL DEFAULT 'APLICACION', referencia BIGINT UNSIGNED NULL,
+ UNIQUE KEY uk_historial_origen(fuente,referencia),
+ KEY idx_hurto_fecha(fecha,id), KEY idx_hurto_equipo(id_dispositivo,fecha)
+) ENGINE=InnoDB;
+INSERT IGNORE INTO Historial_Hurtos
+ (id_dispositivo,accion,responsable,motivo,fecha,estudiante,documento,codigo,marca,color,serial,fuente,referencia)
+SELECT a.entidad_id,CASE a.accion WHEN 'reportar_hurto' THEN 'REPORTADO' WHEN 'cancelar_hurto' THEN 'CANCELADO' ELSE 'LEVANTADO' END,
+ a.usuario,a.motivo,a.fecha,CONCAT(e.nombres,' ',e.apellidos),e.numero_documento,e.codigo_estudiantil,m.nombre,c.nombre,d.numero_serie,'AUDITORIA',a.id
+FROM Auditoria_Administrativa a JOIN Dispositivos_Estudiante d ON d.id_dispositivo=a.entidad_id
+JOIN Estudiantes e ON e.id_estudiante=d.id_estudiante JOIN Marcas m ON m.id_marca=d.id_marca JOIN Colores c ON c.id_color=d.id_color
+WHERE a.accion IN ('reportar_hurto','levantar_hurto','cancelar_hurto')
+AND NOT EXISTS (SELECT 1 FROM Migraciones_Locales WHERE version='10_historial_hurtos');
+INSERT IGNORE INTO Historial_Hurtos
+ (id_dispositivo,accion,responsable,motivo,fecha,estudiante,documento,codigo,marca,color,serial,fuente,referencia)
+SELECT a.id_dispositivo,'REPORTADO','Registro anterior',COALESCE(a.descripcion,'Reporte anterior'),a.fecha_hora,
+ CONCAT(e.nombres,' ',e.apellidos),e.numero_documento,e.codigo_estudiantil,m.nombre,c.nombre,d.numero_serie,'ALERTA',a.id_alerta
+FROM Alertas_Seguridad a JOIN Dispositivos_Estudiante d ON d.id_dispositivo=a.id_dispositivo
+JOIN Estudiantes e ON e.id_estudiante=d.id_estudiante JOIN Marcas m ON m.id_marca=d.id_marca JOIN Colores c ON c.id_color=d.id_color
+WHERE a.tipo_alerta='HURTO'
+AND NOT EXISTS (SELECT 1 FROM Migraciones_Locales WHERE version='10_historial_hurtos')
+AND NOT EXISTS (
+ SELECT 1 FROM Historial_Hurtos h WHERE h.id_dispositivo=a.id_dispositivo AND h.accion='REPORTADO' AND h.fecha=a.fecha_hora AND h.motivo=a.descripcion
+);
+
+INSERT IGNORE INTO Migraciones_Locales(version) VALUES('10_historial_hurtos');

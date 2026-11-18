@@ -14,17 +14,6 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.sql.SQLException;
 
-/**
- * Edición y eliminación de equipos desde la app del estudiante.
- *
- *   POST /api/dispositivo/editar    idEstudiante, idDispositivo, pin, idMarca, idColor, alias
- *   POST /api/dispositivo/eliminar  idEstudiante, idDispositivo, pin
- *
- * Seguridad: el equipo tiene que pertenecer al estudiante y, si el
- * estudiante tiene PIN, el PIN tiene que ser correcto (cuenta como un
- * intento más para el bloqueo). Eliminar es un borrado lógico
- * (activo = FALSE) para conservar el historial y las alertas.
- */
 @WebServlet({"/api/dispositivo/editar", "/api/dispositivo/eliminar"})
 public class GestionDispositivoServlet extends HttpServlet {
 
@@ -78,7 +67,11 @@ public class GestionDispositivoServlet extends HttpServlet {
             String alias = peticion.getParameter("alias");
             if (alias != null && alias.trim().length() > 24) alias = alias.trim().substring(0, 24);
 
-            if (dispositivoDAO.actualizar(idDispositivo, idMarca, idColor, alias)) {
+            String serial=peticion.getParameter("numeroSerie"), descripcion=peticion.getParameter("descripcion");
+            if(serial==null || serial.length()>100 || descripcion==null || descripcion.trim().length()<5 || descripcion.length()>500) {
+                respuesta.setStatus(400);salida.print(JsonUtil.error("Revisa el serial y la descripción (5 a 500 caracteres)."));return;
+            }
+            if (dispositivoDAO.actualizar(idDispositivo, idMarca, idColor, alias, serial, descripcion)) {
                 salida.print("{" + JsonUtil.campo("ok", true) + ","
                         + JsonUtil.campo("mensaje", "Cambios guardados.") + "}");
             } else {
@@ -93,7 +86,6 @@ public class GestionDispositivoServlet extends HttpServlet {
         }
     }
 
-    /** Escribe la respuesta de error y devuelve false si el PIN no autoriza la operación. */
     private boolean pinAutorizado(int idEstudiante, String pin, HttpServletResponse respuesta, PrintWriter salida)
             throws SQLException {
         boolean vieneVacio = pin == null || pin.isBlank();

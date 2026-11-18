@@ -7,22 +7,14 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 
-/**
- * Acceso a datos de Estudiantes. Compatible con MySQL 8 en Linux/Railway
- * y con todos los servlets del sistema (Autogestión, Consentimiento y PIN).
- */
 public class EstudianteDAO {
 
-    /** Intentos fallidos de PIN permitidos antes del bloqueo temporal. */
     public static final int MAX_INTENTOS_PIN = 4;
 
-    /** Minutos que dura el bloqueo temporal del PIN. */
     public static final int MINUTOS_BLOQUEO_PIN = 15;
 
-    /**
-     * Busca por número de documento O código estudiantil.
-     */
     public Estudiante buscarPorIdentificador(String identificador) throws SQLException {
         String sql =
             "SELECT id_estudiante, numero_documento, codigo_estudiantil, " +
@@ -34,10 +26,10 @@ public class EstudianteDAO {
 
         try (Connection cn = ConexionBD.obtenerConexion();
              PreparedStatement ps = cn.prepareStatement(sql)) {
-            
+
             ps.setString(1, identificador);
             ps.setString(2, identificador);
-            
+
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     String pinHash = rs.getString("pin_hash");
@@ -74,7 +66,7 @@ public class EstudianteDAO {
                      "VALUES (?,?,?,?,?,NOW(),?)";
         try (Connection cn = ConexionBD.obtenerConexion();
              PreparedStatement ps = cn.prepareStatement(sql, PreparedStatement.RETURN_GENERATED_KEYS)) {
-            
+
             if (numeroDocumento != null && !numeroDocumento.isBlank()) {
                 ps.setString(1, numeroDocumento.trim());
             } else {
@@ -90,13 +82,13 @@ public class EstudianteDAO {
             ps.setString(3, nombres);
             ps.setString(4, apellidos);
             ps.setBoolean(5, aceptoTratamiento);
-            
+
             if (pin != null && !pin.isBlank() && pin.matches("\\d{4}")) {
                 ps.setString(6, hashearPin(pin.trim()));
             } else {
                 ps.setNull(6, java.sql.Types.VARCHAR);
             }
-            
+
             ps.executeUpdate();
             try (ResultSet claves = ps.getGeneratedKeys()) {
                 return claves.next() ? claves.getInt(1) : -1;
@@ -104,9 +96,6 @@ public class EstudianteDAO {
         }
     }
 
-    /**
-     * Requerido por ConsentimientoServlet.java
-     */
     public void registrarConsentimiento(int idEstudiante) throws SQLException {
         String sql = "UPDATE Estudiantes " +
                      "   SET acepto_tratamiento_datos = TRUE, fecha_aceptacion_datos = NOW() " +
@@ -118,25 +107,6 @@ public class EstudianteDAO {
         }
     }
 
-    /**
-     * Requerido por PinEstudianteServlet.java
-     */
-    public boolean configurarPin(int idEstudiante, String pin) throws SQLException {
-        if (pin == null || !pin.matches("\\d{4}")) return false;
-        String sql = "UPDATE Estudiantes " +
-                     "   SET pin_hash = ?, intentos_pin_fallidos = 0, bloqueado_hasta = NULL " +
-                     " WHERE id_estudiante = ?";
-        try (Connection cn = ConexionBD.obtenerConexion();
-             PreparedStatement ps = cn.prepareStatement(sql)) {
-            ps.setString(1, hashearPin(pin));
-            ps.setInt(2, idEstudiante);
-            return ps.executeUpdate() > 0;
-        }
-    }
-
-    /**
-     * Requerido por PinEstudianteServlet.java
-     */
     public enum ResultadoPin {
         CORRECTO,
         INCORRECTO,
@@ -145,72 +115,40 @@ public class EstudianteDAO {
         ESTUDIANTE_NO_EXISTE
     }
 
-    /**
-     * Requerido por PinEstudianteServlet.java
-     */
     public ResultadoPin verificarPin(int idEstudiante, String pin) throws SQLException {
-        String sql = "SELECT pin_hash, intentos_pin_fallidos, bloqueado_hasta " +
-                     "  FROM Estudiantes " +
-                     " WHERE id_estudiante = ?";
-        try (Connection cn = ConexionBD.obtenerConexion();
-             PreparedStatement ps = cn.prepareStatement(sql)) {
-            ps.setInt(1, idEstudiante);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) return ResultadoPin.ESTUDIANTE_NO_EXISTE;
-
-                String hashBd = rs.getString("pin_hash");
-                int intentos = rs.getInt("intentos_pin_fallidos");
-                java.sql.Timestamp bloqueadoHasta = rs.getTimestamp("bloqueado_hasta");
-
-                if (bloqueadoHasta != null && bloqueadoHasta.after(new java.sql.Timestamp(System.currentTimeMillis()))) {
-                    return ResultadoPin.BLOQUEADO;
+        try (Connection c=ConexionBD.obtenerConexion()) {
+            c.setAutoCommit(false);
+            try {
+                String hash; int intentos; boolean expired;
+                try (PreparedStatement p=c.prepareStatement("SELECT pin_hash,intentos_pin_fallidos,bloqueado_hasta,NOW() ahora FROM Estudiantes WHERE id_estudiante=? FOR UPDATE")) {
+                    p.setInt(1,idEstudiante);
+                    try(ResultSet rs=p.executeQuery()) {
+                        if(!rs.next()) return ResultadoPin.ESTUDIANTE_NO_EXISTE;
+                        Timestamp lock=rs.getTimestamp("bloqueado_hasta"),now=rs.getTimestamp("ahora");
+                        if(lock!=null && lock.after(now))return ResultadoPin.BLOQUEADO;
+                        hash=rs.getString("pin_hash"); expired=lock!=null;
+                        intentos=expired?0:rs.getInt("intentos_pin_fallidos");
+                    }
                 }
-
-                if (hashBd == null || hashBd.isBlank()) {
-                    return ResultadoPin.NO_TIENE_PIN;
+                if(hash==null || hash.isBlank())return ResultadoPin.NO_TIENE_PIN;
+                boolean correct=pin!=null && pin.matches("[0-9]{4}") &&
+                    (hash.startsWith("$2") ? org.mindrot.jbcrypt.BCrypt.checkpw(pin,hash) : hash.equals(hashLegacy(pin)));
+                if(correct) {
+                    try(PreparedStatement p=c.prepareStatement("UPDATE Estudiantes SET pin_hash=?,intentos_pin_fallidos=0,bloqueado_hasta=NULL WHERE id_estudiante=?")) {
+                        p.setString(1,hash.startsWith("$2")?hash:hashearPin(pin));p.setInt(2,idEstudiante);p.executeUpdate();
+                    }
+                }else {
+                    intentos++;
+                    try(PreparedStatement p=c.prepareStatement("UPDATE Estudiantes SET intentos_pin_fallidos=?,bloqueado_hasta=IF(? >= 4,DATE_ADD(NOW(),INTERVAL 15 MINUTE),NULL) WHERE id_estudiante=?")) {
+                        p.setInt(1,intentos);p.setInt(2,intentos);p.setInt(3,idEstudiante);p.executeUpdate();
+                    }
                 }
-
-                String hashIngresado = hashearPin(pin);
-                if (hashBd.equals(hashIngresado)) {
-                    resetearIntentosPin(idEstudiante);
-                    return ResultadoPin.CORRECTO;
-                } else {
-                    registrarFalloPin(idEstudiante, intentos + 1);
-                    return (intentos + 1 >= MAX_INTENTOS_PIN) ? ResultadoPin.BLOQUEADO : ResultadoPin.INCORRECTO;
-                }
-            }
+                c.commit();
+                return correct?ResultadoPin.CORRECTO:(intentos>=MAX_INTENTOS_PIN?ResultadoPin.BLOQUEADO:ResultadoPin.INCORRECTO);
+            } finally {c.rollback();}
         }
     }
 
-    private void resetearIntentosPin(int idEstudiante) throws SQLException {
-        String sql = "UPDATE Estudiantes SET intentos_pin_fallidos = 0, bloqueado_hasta = NULL WHERE id_estudiante = ?";
-        try (Connection cn = ConexionBD.obtenerConexion();
-             PreparedStatement ps = cn.prepareStatement(sql)) {
-            ps.setInt(1, idEstudiante);
-            ps.executeUpdate();
-        }
-    }
-
-    private void registrarFalloPin(int idEstudiante, int nuevosIntentos) throws SQLException {
-        String sql;
-        if (nuevosIntentos >= MAX_INTENTOS_PIN) {
-            sql = "UPDATE Estudiantes SET intentos_pin_fallidos = ?, bloqueado_hasta = DATE_ADD(NOW(), INTERVAL "
-                    + MINUTOS_BLOQUEO_PIN + " MINUTE) WHERE id_estudiante = ?";
-        } else {
-            sql = "UPDATE Estudiantes SET intentos_pin_fallidos = ? WHERE id_estudiante = ?";
-        }
-        try (Connection cn = ConexionBD.obtenerConexion();
-             PreparedStatement ps = cn.prepareStatement(sql)) {
-            ps.setInt(1, nuevosIntentos);
-            ps.setInt(2, idEstudiante);
-            ps.executeUpdate();
-        }
-    }
-
-    /**
-     * Cuántos intentos de PIN le quedan al estudiante antes del bloqueo.
-     * Se usa para avisarle en pantalla ("te quedan 2 intentos").
-     */
     public int intentosRestantesPin(int idEstudiante) throws SQLException {
         String sql = "SELECT intentos_pin_fallidos FROM Estudiantes WHERE id_estudiante = ?";
         try (Connection cn = ConexionBD.obtenerConexion();
@@ -223,11 +161,6 @@ public class EstudianteDAO {
         }
     }
 
-    /**
-     * Minutos que faltan para que se levante el bloqueo del PIN
-     * (0 si no está bloqueado). Se calcula con el reloj de MySQL, el mismo
-     * que se usó para fijar bloqueado_hasta.
-     */
     public int minutosBloqueoRestantes(int idEstudiante) throws SQLException {
         String sql = "SELECT CEIL(TIMESTAMPDIFF(SECOND, NOW(), bloqueado_hasta) / 60) " +
                      "  FROM Estudiantes " +
@@ -241,7 +174,6 @@ public class EstudianteDAO {
         }
     }
 
-    /** Indica si el estudiante ya configuró un PIN. */
     public boolean tienePin(int idEstudiante) throws SQLException {
         String sql = "SELECT pin_hash FROM Estudiantes WHERE id_estudiante = ?";
         try (Connection cn = ConexionBD.obtenerConexion();
@@ -256,6 +188,9 @@ public class EstudianteDAO {
     }
 
     public static String hashearPin(String pin) {
+        return org.mindrot.jbcrypt.BCrypt.hashpw(pin, org.mindrot.jbcrypt.BCrypt.gensalt(10));
+    }
+    private static String hashLegacy(String pin) {
         try {
             String salt = "Uniguajira_PinSalt_2026_#";
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");

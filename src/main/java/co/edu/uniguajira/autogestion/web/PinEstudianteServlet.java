@@ -12,15 +12,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
 
-/**
- * Endpoint de gestión y validación de PIN del estudiante.
- * POST /api/estudiante/pin
- *
- * Parametros:
- *   - accion: "verificar" | "configurar"
- *   - idEstudiante: id del estudiante
- *   - pin: PIN de 4 dígitos
- */
 @WebServlet("/api/estudiante/pin")
 public class PinEstudianteServlet extends HttpServlet {
 
@@ -53,14 +44,10 @@ public class PinEstudianteServlet extends HttpServlet {
 
         try {
             if ("configurar".equalsIgnoreCase(accion)) {
-                boolean configurado = estudianteDAO.configurarPin(idEstudiante, pin.trim());
-                if (configurado) {
-                    salida.print("{" + JsonUtil.campo("ok", true) + ","
-                            + JsonUtil.campo("mensaje", "PIN configurado exitosamente.") + "}");
-                } else {
-                    respuesta.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                    salida.print(JsonUtil.error("No se pudo configurar el PIN."));
-                }
+
+                respuesta.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                salida.print(JsonUtil.error("Solicita en portería la recuperación o activación del PIN."));
+
                 return;
             }
 
@@ -69,8 +56,9 @@ public class PinEstudianteServlet extends HttpServlet {
 
                 switch (resultado) {
                     case CORRECTO:
+                        String token = SeguridadEstudiante.iniciar(peticion, idEstudiante);
                         salida.print("{" + JsonUtil.campo("ok", true) + ","
-                                + JsonUtil.campo("valido", true) + "}");
+                                + JsonUtil.campo("valido", true) + "," + JsonUtil.campo("tokenOffline", token) + "}");
                         break;
                     case INCORRECTO:
                         respuesta.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

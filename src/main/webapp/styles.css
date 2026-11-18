@@ -1,8 +1,3 @@
-/* =====================================================================
-   AUTOGESTIÓN DE PORTÁTILES · Universidad de La Guajira
-   Basado exactamente en /design-reference (Tokens, Tipografía y Animaciones)
-   ===================================================================== */
-
 /* Figtree (SIL Open Font License, ver fuentes/OFL.txt), alojada junto a la app
    para que también funcione sin conexión. */
 @font-face {
@@ -23,7 +18,7 @@
 }
 
 :root {
-  /* Brand colors */
+
   --coral: #CC5C50;
   --coral-dark: #A8473C;
   --coral-soft: #F9E4E0;
@@ -41,7 +36,6 @@
   --aviso: #B3261E;
   --papel: #FAF8F5;
 
-  /* Colores originales terracota/marrón institucional (#C1440E y #00843D) */
   --terracota: #C1440E;
   --terracota-oscuro: #9C3609;
   --verde-institucional: #00843D;
@@ -57,12 +51,10 @@
   --font-sans: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --radio: 14px;
 
-  /* Ritmo y profundidad compartidos */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sombra-suave: 0 1px 2px rgba(36, 28, 22, 0.05), 0 4px 14px -6px rgba(36, 28, 22, 0.12);
   --anillo-foco: 0 0 0 3px var(--papel), 0 0 0 5px var(--teal);
 
-  /* Superficies y tonos que cambian con el tema */
   color-scheme: light;
   --superficie: #FFFFFF;
   --solido: #241C16;
@@ -78,9 +70,6 @@
   --fondo-escritorio-oscuro: #E3DDD4;
 }
 
-/* =====================================================================
-   MODO OSCURO (sigue la preferencia del dispositivo)
-   ===================================================================== */
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
@@ -117,10 +106,6 @@
   }
 }
 
-/* =====================================================================
-   TEMA MANUAL — anula prefers-color-scheme cuando el usuario elige
-   Especificidad mayor que @media, declarado después → gana siempre.
-   ===================================================================== */
 [data-theme="light"] {
   color-scheme: light;
   --papel: #FAF8F5;
@@ -183,9 +168,6 @@
   --fondo-escritorio-oscuro: #0A0807;
 }
 
-/* =====================================================================
-   BOTÓN TOGGLE DE TEMA  ☀ / 🌙
-   ===================================================================== */
 .btn-tema {
   display: inline-flex;
   align-items: center;
@@ -202,6 +184,7 @@
 .btn-tema:hover {
   background: var(--cont);
 }
+.btn-tema:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
 .btn-tema svg {
   pointer-events: none;
 }
@@ -238,12 +221,10 @@ input, select {
   font-family: inherit;
 }
 
-/* El atributo hidden siempre oculta, aunque la clase defina display */
 [hidden] {
   display: none !important;
 }
 
-/* Foco visible solo con teclado: no altera el aspecto táctil */
 :focus-visible {
   outline: none;
   box-shadow: var(--anillo-foco);
@@ -252,7 +233,6 @@ a:focus-visible {
   border-radius: 8px;
 }
 
-/* Animations from index.css */
 @keyframes rise {
   from { opacity: 0; transform: translateY(18px); }
   to { opacity: 1; transform: none; }
@@ -301,7 +281,6 @@ a:focus-visible {
 .animate-shake { animation: shake 380ms ease-in-out both; }
 .animate-pop { animation: pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.35) both; }
 
-/* Contenedor de la aplicación (Phone container responsive & centered if desktop) */
 #app-viewport {
   position: relative;
   width: 100%;
@@ -332,18 +311,16 @@ a:focus-visible {
   }
 }
 
-/* Woven Wayuu Band */
 .wayuu-band {
   width: 100%;
   height: 10px;
   background-repeat: repeat-x;
   background-size: 20px 10px;
   flex-shrink: 0;
-  /* SVG woven diamond pattern */
+
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10' shape-rendering='crispEdges'%3E%3Crect x='10' y='0' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='8' y='2' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='12' y='2' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='6' y='4' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='14' y='4' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='8' y='6' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='12' y='6' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='10' y='8' width='2' height='2' fill='%23E1A140'/%3E%3Crect x='10' y='4' width='2' height='2' fill='%23CC5C50'/%3E%3Crect x='0' y='4' width='2' height='2' fill='%2360A8B8'/%3E%3Crect x='18' y='4' width='2' height='2' fill='%2360A8B8'/%3E%3C/svg%3E");
 }
 
-/* Floating Status Banner */
 .status-banner-wrap {
   pointer-events: none;
   position: absolute;
@@ -409,7 +386,6 @@ a:focus-visible {
   animation: thread 1200ms ease-in-out infinite;
 }
 
-/* Screen Layout */
 .screen {
   display: none;
   height: 100%;
@@ -505,7 +481,6 @@ a:focus-visible {
   gap: 12px;
 }
 
-/* Typography */
 .eyebrow {
   font-size: 12px;
   font-weight: 700;
@@ -530,7 +505,6 @@ a:focus-visible {
   text-wrap: pretty;
 }
 
-/* Buttons */
 .btn-primary {
   position: relative;
   display: flex;
@@ -600,7 +574,6 @@ a:focus-visible {
   text-decoration: underline;
 }
 
-/* Input Fields */
 .doc-input-box {
   margin-top: 24px;
   border-radius: 18px;
@@ -672,7 +645,6 @@ a:focus-visible {
   color: rgba(107, 101, 92, 0.6);
 }
 
-/* Error note */
 .error-note {
   display: flex;
   align-items: flex-start;
@@ -690,7 +662,6 @@ a:focus-visible {
   flex-shrink: 0;
 }
 
-/* PIN Dots and Numeric Keypad */
 .pin-dots-row {
   display: flex;
   justify-content: center;
@@ -761,7 +732,6 @@ a:focus-visible {
   transform: scale(0.94);
 }
 
-/* Consent Box */
 .consent-box-wrap {
   display: flex;
   flex-direction: column;
@@ -834,7 +804,6 @@ a:focus-visible {
   text-wrap: pretty;
 }
 
-/* Laptops List */
 .laptops-list {
   display: flex;
   flex-direction: column;
@@ -923,7 +892,6 @@ a:focus-visible {
   line-height: 1.2;
 }
 
-/* Brand Grid (New Laptop) */
 .brand-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -946,7 +914,6 @@ a:focus-visible {
   color: var(--coral-texto);
 }
 
-/* Color Circle Grid */
 .color-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -979,7 +946,6 @@ a:focus-visible {
   color: var(--sub);
 }
 
-/* Preview Card on New Laptop */
 .new-laptop-preview {
   display: flex;
   align-items: center;
@@ -1001,7 +967,6 @@ a:focus-visible {
   color: var(--sub);
 }
 
-/* CONFIRMATION SCREEN (Rules that are not negotiated: Solid teal or coral, FitLine cq) */
 .screen-confirm {
   position: absolute;
   inset: 0;
@@ -1110,7 +1075,6 @@ a:focus-visible {
   background-color: rgba(255,255,255,0.25);
 }
 
-/* Splash screen */
 .screen-splash {
   display: flex;
   height: 100%;
@@ -1158,10 +1122,6 @@ a:focus-visible {
   animation-delay: 1500ms;
 }
 
-/* =====================================================================
-   BOTÓN FLOTANTE Y MODAL DE GUÍA DE USO
-   ===================================================================== */
-/* Botón "?" de cada encabezado */
 .screen-header-actions {
   display: flex;
   align-items: center;
@@ -1185,7 +1145,6 @@ a:focus-visible {
   color: var(--teal-dark);
 }
 
-/* Modal Overlay */
 .modal-guia-overlay {
   position: fixed;
   inset: 0;
@@ -1378,9 +1337,6 @@ a:focus-visible {
   opacity: 0.9;
 }
 
-/* =====================================================================
-   ESTADOS HOVER (solo dispositivos con puntero fino) Y MOVIMIENTO REDUCIDO
-   ===================================================================== */
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover:not(:disabled) { background-color: var(--coral-hover); }
   .btn-secondary:hover { border-color: var(--borde-fuerte); background-color: var(--papel); }
@@ -1405,9 +1361,6 @@ a:focus-visible {
   }
 }
 
-/* =====================================================================
-   CLASES DE APOYO (antes eran estilos escritos en el HTML)
-   ===================================================================== */
 .text-center { text-align: center; }
 .text-sub { color: var(--sub); }
 .icon-fixed { flex-shrink: 0; }
@@ -1548,9 +1501,6 @@ a:focus-visible {
   gap: 10px;
 }
 
-/* =====================================================================
-   PIN: INTENTOS RESTANTES Y BLOQUEO
-   ===================================================================== */
 .pin-intentos {
   display: flex;
   flex-direction: column;
@@ -1582,7 +1532,6 @@ a:focus-visible {
   background-color: var(--aviso);
 }
 
-/* Con el PIN bloqueado, la tarjeta de bloqueo reemplaza el encabezado de la pantalla */
 #pantalla-pin.pin-bloqueado-activo .icon-tile,
 #pantalla-pin.pin-bloqueado-activo #subtitulo-pin,
 #pantalla-pin.pin-bloqueado-activo #titulo-pin,
@@ -1647,9 +1596,6 @@ a:focus-visible {
   font-size: 16px;
 }
 
-/* =====================================================================
-   PIN NUEVO: VER / OCULTAR
-   ===================================================================== */
 .campo-con-accion {
   position: relative;
   display: block;
@@ -1680,9 +1626,6 @@ a:focus-visible {
   color: var(--teal-dark);
 }
 
-/* =====================================================================
-   MIS EQUIPOS: ESTADO, OPCIONES Y PULSACIÓN LARGA
-   ===================================================================== */
 .laptop-item {
   position: relative;
 }
@@ -1795,9 +1738,6 @@ a:focus-visible {
   color: var(--tinta);
 }
 
-/* =====================================================================
-   CONFIRMACIÓN: CIERRE AUTOMÁTICO
-   ===================================================================== */
 .btn-confirm-done {
   position: relative;
   overflow: hidden;
@@ -1826,9 +1766,6 @@ a:focus-visible {
   color: rgba(255, 255, 255, 0.75);
 }
 
-/* =====================================================================
-   HOJA DE ACCIONES DE UN EQUIPO
-   ===================================================================== */
 .hoja-overlay {
   position: absolute;
   inset: 0;
@@ -2010,7 +1947,6 @@ a:focus-visible {
   height: 56px;
 }
 
-/* Aviso flotante breve ("Cambios guardados") */
 .aviso-flotante {
   position: absolute;
   left: 50%;
@@ -2035,6 +1971,8 @@ a:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* La barra de cierre se oculta; el texto indica que la pantalla se cerrará sola. */
+
   .confirm-autocierre { display: none; }
 }
+
+.laptop-identificacion { display:block; font-size:.75rem; line-height:1.4; color:var(--text-secondary, #64748b); overflow-wrap:anywhere; }

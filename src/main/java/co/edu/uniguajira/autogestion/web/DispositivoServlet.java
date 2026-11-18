@@ -17,24 +17,23 @@ public class DispositivoServlet extends HttpServlet {
     private final DispositivoDAO dispositivoDAO = new DispositivoDAO();
 
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) 
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        
+
         response.setContentType("application/json;charset=UTF-8");
         PrintWriter out = response.getWriter();
 
-        // Leer parámetros en ambos formatos para evitar el HTTP 400
-        String idEstudianteParam = request.getParameter("id_estudiante") != null ? 
+        String idEstudianteParam = request.getParameter("id_estudiante") != null ?
                 request.getParameter("id_estudiante") : request.getParameter("idEstudiante");
-                
-        String idMarcaParam = request.getParameter("id_marca") != null ? 
+
+        String idMarcaParam = request.getParameter("id_marca") != null ?
                 request.getParameter("id_marca") : request.getParameter("idMarca");
-                
-        String idColorParam = request.getParameter("id_color") != null ? 
+
+        String idColorParam = request.getParameter("id_color") != null ?
                 request.getParameter("id_color") : request.getParameter("idColor");
 
         String alias = request.getParameter("alias");
-        String numeroSerie = request.getParameter("numero_serie") != null ? 
+        String numeroSerie = request.getParameter("numero_serie") != null ?
                 request.getParameter("numero_serie") : request.getParameter("numeroSerie");
         String descripcion = request.getParameter("descripcion");
 
@@ -57,7 +56,7 @@ public class DispositivoServlet extends HttpServlet {
             if (idMarcaParam != null) idMarca = Integer.parseInt(idMarcaParam.trim());
             if (idColorParam != null) idColor = Integer.parseInt(idColorParam.trim());
         } catch (NumberFormatException e) {
-            // Ignorar para activar validacion de BAD_REQUEST si no son enteros
+
         }
 
         if (idEstudiante <= 0 || idMarca <= 0 || idColor <= 0) {
@@ -66,8 +65,11 @@ public class DispositivoServlet extends HttpServlet {
             return;
         }
 
+        if (descripcion == null || descripcion.trim().length()<5 || descripcion.length()>500 || numeroSerie.length()>100 || (alias!=null && alias.length()>40)) {
+            response.setStatus(400); out.print(co.edu.uniguajira.autogestion.util.JsonUtil.error("Revisa serial, alias y descripción (5 a 500 caracteres).")); return;
+        }
         try {
-            int idDispositivo = dispositivoDAO.registrar(idEstudiante, idMarca, idColor, alias, numeroSerie);
+            int idDispositivo = dispositivoDAO.registrar(idEstudiante, idMarca, idColor, alias, numeroSerie, descripcion);
             if (idDispositivo > 0) {
                 response.setStatus(HttpServletResponse.SC_OK);
                 out.printf("{\"exito\":true,\"id_dispositivo\":%d,\"idDispositivo\":%d}", idDispositivo, idDispositivo);
@@ -76,9 +78,9 @@ public class DispositivoServlet extends HttpServlet {
                 out.print("{\"error\":\"No se pudo registrar el dispositivo\"}");
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            getServletContext().log("No se pudo registrar el dispositivo.", e);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            out.printf("{\"error\":\"Error SQL: %s\"}", e.getMessage().replace("\"", "'"));
+            out.print(co.edu.uniguajira.autogestion.util.JsonUtil.error("No se pudo registrar el dispositivo."));
         }
     }
 }
